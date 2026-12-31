@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Build outputs
+dist/
+build/
+.vite/
+coverage/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Storage berkas unggahan dan keluaran (kecuali penanda folder)
+backend/storage/**
+!backend/storage/**/
+!backend/storage/**/.gitkeep
+
+# Prisma generated / local artifacts
+backend/prisma/*.db
+backend/prisma/*.db-journal
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+~$*.docx
+~$*.xlsx
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.tmp
