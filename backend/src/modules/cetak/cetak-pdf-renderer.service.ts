@@ -6,7 +6,23 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { existsSync } from 'fs';
-import puppeteer, { Browser, LaunchOptions } from 'puppeteer-core';
+import type { Browser, LaunchOptions } from 'puppeteer-core';
+
+type PuppeteerModule = typeof import('puppeteer-core');
+type ChromiumModule = typeof import('@sparticuz/chromium');
+
+// Hindari downlevel `import()` menjadi `require()` oleh TypeScript CommonJS agar
+// paket ESM murni (puppeteer-core & @sparticuz/chromium) dapat dimuat di runtime Vercel.
+const nativeDynamicImport = new Function('specifier', 'return import(specifier)') as <T>(
+  specifier: string,
+) => Promise<T>;
+
+// Hint statis untuk @vercel/nft agar seluruh dependensi transitif ikut dibundel tanpa dieksekusi.
+function _nftTraceHint(): void {
+  void require('puppeteer-core');
+  void require('@sparticuz/chromium');
+}
+void _nftTraceHint;
 
 interface ResolvedLaunchConfig {
   executablePath: string;
@@ -72,7 +88,7 @@ export class CetakPdfRendererService implements OnModuleDestroy {
   }
 
   private async resolveSparticuzConfig(): Promise<ResolvedLaunchConfig> {
-    const chromiumModule = await import('@sparticuz/chromium');
+    const chromiumModule = await nativeDynamicImport<ChromiumModule>('@sparticuz/chromium');
     const chromium = chromiumModule.default;
     chromium.setGraphicsMode = false;
 
@@ -138,6 +154,9 @@ export class CetakPdfRendererService implements OnModuleDestroy {
     this.logger.debug(
       `Menjalankan Chromium (${launchConfig.source}) dari "${launchConfig.executablePath}"`,
     );
+
+    const puppeteerModule = await nativeDynamicImport<PuppeteerModule>('puppeteer-core');
+    const puppeteer = puppeteerModule.default;
 
     return puppeteer.launch({
       executablePath: launchConfig.executablePath,

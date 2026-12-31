@@ -97,13 +97,12 @@ Tambahkan variabel berikut pada **Settings > Environment Variables** di Vercel:
 | `COOKIE_SAME_SITE` | `lax` | Aman karena frontend & `/api/v1` berada di satu origin |
 | `NODE_ENV` | `production` | Mengaktifkan `trust proxy` dan mode produksi |
 | `FRONTEND_ORIGIN` | `https://<domain-vercel-anda>.vercel.app` | Ganti dengan domain produksi Vercel (pisah koma bila ada custom domain) |
-| `TZ` | `Asia/Jakarta` | Zona waktu tampilan & cetak tanggal Indonesia |
 | `STORAGE_DRIVER` | `supabase` | Wajib `supabase` pada Vercel (filesystem serverless bersifat ephemeral) |
 | `SUPABASE_URL` | `https://mcvcddypxqbfwktjgbeh.supabase.co` | URL project Supabase `buku-induk-siswa` |
 | `SUPABASE_SERVICE_ROLE_KEY` | *(salin dari Supabase > Project Settings > API)* | **Rahasia server** — jangan ekspos ke frontend |
 | `SUPABASE_STORAGE_BUCKET` | `buku-induk-storage` | Nama bucket privat yang sudah dibuat |
 
-> `STORAGE_PATH` dan `PUPPETEER_EXECUTABLE_PATH` **tidak perlu diisi** di Vercel karena penyimpanan memakai Supabase Storage dan cetak PDF otomatis memakai `@sparticuz/chromium` saat `VERCEL=1`.
+> Catatan: `TZ` adalah variabel **reserved** di Vercel (`env_key_reserved`) sehingga tidak perlu ditambahkan — `main.ts`, `serverless.ts`, dan seluruh formatter tanggal sudah menetapkan `Asia/Jakarta` secara otomatis. `STORAGE_PATH` dan `PUPPETEER_EXECUTABLE_PATH` juga **tidak perlu diisi** di Vercel karena penyimpanan memakai Supabase Storage dan cetak PDF otomatis memakai `@sparticuz/chromium` saat `VERCEL=1`.
 
 ### D. Jalankan Deploy & Perbarui `FRONTEND_ORIGIN`
 1. Klik **Deploy**.
