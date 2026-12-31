@@ -1,0 +1,356 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// 14.3 Tabel instalasi — penanda Admin awal sudah dibuat (hanya satu baris id = 1).
+// Catatan: dibuat_pada nullable sampai Admin awal dibuat.
+model Instalasi {
+  id              Int       @id @db.SmallInt
+  adminAwalDibuat Boolean   @default(false) @map("admin_awal_dibuat")
+  dibuatPada      DateTime? @map("dibuat_pada") @db.Timestamptz(6)
+
+  @@map("instalasi")
+}
+
+// 14.4 Tabel sekolah — profil satu sekolah untuk identitas cetak (hanya satu baris id = 1).
+// Catatan: kolom wajib profil nullable di DB agar seed awal tidak memakai placeholder palsu;
+// wajib isi divalidasi di DTO PUT /sekolah (Tahap 2) dan validasi cetak (Tahap 5).
+model Sekolah {
+  id                Int       @id @db.SmallInt
+  nama              String?   @db.VarChar(200)
+  npsn              String?   @unique @db.VarChar(20)
+  alamat            String?   @db.Text
+  kabupatenKota     String?   @map("kabupaten_kota") @db.VarChar(100)
+  provinsi          String?   @db.VarChar(100)
+  namaKepalaSekolah String?   @map("nama_kepala_sekolah") @db.VarChar(150)
+  nipKepalaSekolah  String?   @map("nip_kepala_sekolah") @db.VarChar(30)
+  telepon           String?   @db.VarChar(30)
+  email             String?   @db.VarChar(150)
+  logoPath          String?   @map("logo_path") @db.VarChar(255)
+  jenjang           String?   @db.VarChar(20)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedById       String?   @map("updated_by") @db.Uuid
+  updatedBy         Pengguna? @relation("SekolahUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
+
+  @@map("sekolah")
+}
+
+// 14.5 Tabel pengguna — akun Admin dan Operator.
+model Pengguna {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nama               String    @db.VarChar(150)
+  username           String    @unique @db.VarChar(50)
+  passwordHash       String    @map("password_hash") @db.VarChar(255)
+  peran              String    @db.VarChar(20)
+  aktif              Boolean   @default(true)
+  wajibGantiPassword Boolean   @default(false) @map("wajib_ganti_password")
+  gagalLoginCount    Int       @default(0) @map("gagal_login_count")
+  terkunciSampai     DateTime? @map("terkunci_sampai") @db.Timestamptz(6)
+  lastActivityAt     DateTime? @map("last_activity_at") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sekolahDiubah     Sekolah[]          @relation("SekolahUpdatedBy")
+  siswaDibuat       Siswa[]            @relation("SiswaCreatedBy")
+  siswaDiubah       Siswa[]            @relation("SiswaUpdatedBy")
+  siswaDiarsipkan   Siswa[]            @relation("SiswaDiarsipkanOleh")
+  keanggotaanDibuat KeanggotaanKelas[] @relation("KeanggotaanCreatedBy")
+  peristiwaDibuat   PeristiwaSiswa[]   @relation("PeristiwaCreatedBy")
+  prosesNaikDibuat  ProsesNaikKelas[]  @relation("ProsesNaikCreatedBy")
+  imporSesi         ImporSesi[]
+  logImpor          LogImpor[]
+  logAktivitas      LogAktivitas[]
+
+  @@map("pengguna")
+}
+
+// 14.6 Tabel tahun_pelajaran.
+// Constraint tambahan (partial unique index uq_tahun_berjalan & CHECK status) ada di migration.sql.
+model TahunPelajaran {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nama           String    @unique @db.VarChar(9)
+  status         String    @db.VarChar(20)
+  tanggalMulai   DateTime? @map("tanggal_mulai") @db.Date
+  tanggalSelesai DateTime? @map("tanggal_selesai") @db.Date
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  kelas            Kelas[]
+  keanggotaanKelas KeanggotaanKelas[]
+  peristiwaAsal    PeristiwaSiswa[]  @relation("PeristiwaTahunAsal")
+  peristiwaTujuan  PeristiwaSiswa[]  @relation("PeristiwaTahunTujuan")
+  prosesAsal       ProsesNaikKelas[] @relation("ProsesTahunAsal")
+  prosesTujuan     ProsesNaikKelas[] @relation("ProsesTahunTujuan")
+  imporSesi        ImporSesi[]
+
+  @@map("tahun_pelajaran")
+}
+
+// 14.7 Tabel kelas — rombel per tahun pelajaran.
+model Kelas {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tahunPelajaranId String   @map("tahun_pelajaran_id") @db.Uuid
+  namaRombel       String   @map("nama_rombel") @db.VarChar(50)
+  tingkat          Int      @db.SmallInt
+  kapasitas        Int?
+  aktif            Boolean  @default(true)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tahunPelajaran  TahunPelajaran        @relation(fields: [tahunPelajaranId], references: [id], onDelete: Restrict)
+  keanggotaan     KeanggotaanKelas[]
+  peristiwaAsal   PeristiwaSiswa[]      @relation("PeristiwaKelasAsal")
+  peristiwaTujuan PeristiwaSiswa[]      @relation("PeristiwaKelasTujuan")
+  naikItemAsal    ProsesNaikKelasItem[] @relation("NaikItemKelasAsal")
+  naikItemTujuan  ProsesNaikKelasItem[] @relation("NaikItemKelasTujuan")
+
+  @@unique([tahunPelajaranId, namaRombel])
+  @@map("kelas")
+}
+
+// 14.8 Tabel siswa — identitas dan status induk siswa.
+// Partial unique index uq_siswa_nisn dan uq_siswa_nik (WHERE ... IS NOT NULL) ada di migration.sql.
+model Siswa {
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nis                  String    @unique @db.VarChar(30)
+  nisn                 String?   @db.VarChar(10)
+  nik                  String?   @db.VarChar(16)
+  namaLengkap          String    @map("nama_lengkap") @db.VarChar(150)
+  namaPanggilan        String?   @map("nama_panggilan") @db.VarChar(50)
+  jenisKelamin         String    @map("jenis_kelamin") @db.Char(1)
+  tempatLahir          String    @map("tempat_lahir") @db.VarChar(100)
+  tanggalLahir         DateTime  @map("tanggal_lahir") @db.Date
+  agama                String?   @db.VarChar(30)
+  kewarganegaraan      String    @default("WNI") @db.VarChar(30)
+  noKk                 String?   @map("no_kk") @db.VarChar(16)
+  noAktaLahir          String?   @map("no_akta_lahir") @db.VarChar(50)
+  anakKe               Int?      @map("anak_ke") @db.SmallInt
+  jumlahSaudaraKandung Int?      @map("jumlah_saudara_kandung") @db.SmallInt
+  kebutuhanKhusus      String?   @map("kebutuhan_khusus") @db.VarChar(100)
+  alamat               String?   @db.Text
+  rt                   String?   @db.VarChar(5)
+  rw                   String?   @db.VarChar(5)
+  desaKelurahan        String?   @map("desa_kelurahan") @db.VarChar(100)
+  kecamatan            String?   @db.VarChar(100)
+  kabupatenKota        String?   @map("kabupaten_kota") @db.VarChar(100)
+  provinsi             String?   @db.VarChar(100)
+  kodePos              String?   @map("kode_pos") @db.VarChar(10)
+  hpSiswa              String?   @map("hp_siswa") @db.VarChar(20)
+  tanggalDiterima      DateTime  @map("tanggal_diterima") @db.Date
+  kelasSaatDiterima    String    @map("kelas_saat_diterima") @db.VarChar(50)
+  sekolahAsal          String?   @map("sekolah_asal") @db.VarChar(150)
+  noDokumenAsal        String?   @map("no_dokumen_asal") @db.VarChar(50)
+  status               String    @db.VarChar(20)
+  fotoPath             String?   @map("foto_path") @db.VarChar(255)
+  diarsipkan           Boolean   @default(false)
+  alasanArsip          String?   @map("alasan_arsip") @db.Text
+  diarsipkanPada       DateTime? @map("diarsipkan_pada") @db.Timestamptz(6)
+  diarsipkanOlehId     String?   @map("diarsipkan_oleh") @db.Uuid
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdById          String    @map("created_by") @db.Uuid
+  updatedById          String    @map("updated_by") @db.Uuid
+
+  diarsipkanOleh   Pengguna?             @relation("SiswaDiarsipkanOleh", fields: [diarsipkanOlehId], references: [id], onDelete: Restrict)
+  createdBy        Pengguna              @relation("SiswaCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy        Pengguna              @relation("SiswaUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
+  orangTuaWali     OrangTuaWali?
+  keanggotaanKelas KeanggotaanKelas[]
+  peristiwa        PeristiwaSiswa[]
+  naikKelasItems   ProsesNaikKelasItem[]
+
+  @@index([namaLengkap], map: "idx_siswa_nama_lengkap")
+  @@index([status], map: "idx_siswa_status")
+  @@index([diarsipkan], map: "idx_siswa_diarsipkan")
+  @@map("siswa")
+}
+
+// 14.9 Tabel orang_tua_wali — relasi 1:1 dengan siswa.
+model OrangTuaWali {
+  siswaId         String   @id @map("siswa_id") @db.Uuid
+  ayahNama        String?  @map("ayah_nama") @db.VarChar(150)
+  ayahPendidikan  String?  @map("ayah_pendidikan") @db.VarChar(50)
+  ayahPekerjaan   String?  @map("ayah_pekerjaan") @db.VarChar(80)
+  ayahPenghasilan String?  @map("ayah_penghasilan") @db.VarChar(50)
+  ayahNik         String?  @map("ayah_nik") @db.VarChar(16)
+  ibuNama         String?  @map("ibu_nama") @db.VarChar(150)
+  ibuPendidikan   String?  @map("ibu_pendidikan") @db.VarChar(50)
+  ibuPekerjaan    String?  @map("ibu_pekerjaan") @db.VarChar(80)
+  ibuPenghasilan  String?  @map("ibu_penghasilan") @db.VarChar(50)
+  ibuNik          String?  @map("ibu_nik") @db.VarChar(16)
+  waliNama        String?  @map("wali_nama") @db.VarChar(150)
+  waliPendidikan  String?  @map("wali_pendidikan") @db.VarChar(50)
+  waliPekerjaan   String?  @map("wali_pekerjaan") @db.VarChar(80)
+  waliPenghasilan String?  @map("wali_penghasilan") @db.VarChar(50)
+  waliNik         String?  @map("wali_nik") @db.VarChar(16)
+  hpOrangTua      String?  @map("hp_orang_tua") @db.VarChar(20)
+  alamatOrangTua  String?  @map("alamat_orang_tua") @db.Text
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  siswa Siswa @relation(fields: [siswaId], references: [id], onDelete: Restrict)
+
+  @@map("orang_tua_wali")
+}
+
+// 14.10 Tabel keanggotaan_kelas — riwayat penempatan kelas per tahun pelajaran.
+model KeanggotaanKelas {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  siswaId           String   @map("siswa_id") @db.Uuid
+  tahunPelajaranId  String   @map("tahun_pelajaran_id") @db.Uuid
+  kelasId           String?  @map("kelas_id") @db.Uuid
+  statusKeanggotaan String   @map("status_keanggotaan") @db.VarChar(20)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById       String?  @map("created_by") @db.Uuid
+
+  siswa          Siswa          @relation(fields: [siswaId], references: [id], onDelete: Restrict)
+  tahunPelajaran TahunPelajaran @relation(fields: [tahunPelajaranId], references: [id], onDelete: Restrict)
+  kelas          Kelas?         @relation(fields: [kelasId], references: [id], onDelete: Restrict)
+  createdBy      Pengguna?      @relation("KeanggotaanCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([siswaId, tahunPelajaranId])
+  @@map("keanggotaan_kelas")
+}
+
+// 14.11 Tabel peristiwa_siswa — riwayat masuk, mutasi, keluar, lulus, naik, tinggal.
+model PeristiwaSiswa {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  siswaId        String   @map("siswa_id") @db.Uuid
+  jenis          String   @db.VarChar(20)
+  tanggal        DateTime @db.Date
+  keterangan     String?  @db.Text
+  nomorSurat     String?  @map("nomor_surat") @db.VarChar(50)
+  sekolahTerkait String?  @map("sekolah_terkait") @db.VarChar(150)
+  tahunAsalId    String?  @map("tahun_asal_id") @db.Uuid
+  kelasAsalId    String?  @map("kelas_asal_id") @db.Uuid
+  tahunTujuanId  String?  @map("tahun_tujuan_id") @db.Uuid
+  kelasTujuanId  String?  @map("kelas_tujuan_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById    String   @map("created_by") @db.Uuid
+
+  siswa       Siswa           @relation(fields: [siswaId], references: [id], onDelete: Restrict)
+  tahunAsal   TahunPelajaran? @relation("PeristiwaTahunAsal", fields: [tahunAsalId], references: [id], onDelete: Restrict)
+  kelasAsal   Kelas?          @relation("PeristiwaKelasAsal", fields: [kelasAsalId], references: [id], onDelete: Restrict)
+  tahunTujuan TahunPelajaran? @relation("PeristiwaTahunTujuan", fields: [tahunTujuanId], references: [id], onDelete: Restrict)
+  kelasTujuan Kelas?          @relation("PeristiwaKelasTujuan", fields: [kelasTujuanId], references: [id], onDelete: Restrict)
+  createdBy   Pengguna        @relation("PeristiwaCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@map("peristiwa_siswa")
+}
+
+// 14.12 Tabel proses_naik_kelas.
+// Partial unique index uq_proses_naik_kelas_dikonfirmasi ada di migration.sql.
+model ProsesNaikKelas {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tahunAsalId      String    @map("tahun_asal_id") @db.Uuid
+  tahunTujuanId    String    @map("tahun_tujuan_id") @db.Uuid
+  status           String    @db.VarChar(20)
+  createdById      String    @map("created_by") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  dikonfirmasiPada DateTime? @map("dikonfirmasi_pada") @db.Timestamptz(6)
+  dibatalkanPada   DateTime? @map("dibatalkan_pada") @db.Timestamptz(6)
+
+  tahunAsal   TahunPelajaran        @relation("ProsesTahunAsal", fields: [tahunAsalId], references: [id], onDelete: Restrict)
+  tahunTujuan TahunPelajaran        @relation("ProsesTahunTujuan", fields: [tahunTujuanId], references: [id], onDelete: Restrict)
+  createdBy   Pengguna              @relation("ProsesNaikCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  items       ProsesNaikKelasItem[]
+
+  @@map("proses_naik_kelas")
+}
+
+// 14.13 Tabel proses_naik_kelas_item.
+model ProsesNaikKelasItem {
+  id            String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  prosesId      String  @map("proses_id") @db.Uuid
+  siswaId       String  @map("siswa_id") @db.Uuid
+  kelasAsalId   String  @map("kelas_asal_id") @db.Uuid
+  keputusan     String  @db.VarChar(20)
+  kelasTujuanId String? @map("kelas_tujuan_id") @db.Uuid
+
+  proses      ProsesNaikKelas @relation(fields: [prosesId], references: [id], onDelete: Restrict)
+  siswa       Siswa           @relation(fields: [siswaId], references: [id], onDelete: Restrict)
+  kelasAsal   Kelas           @relation("NaikItemKelasAsal", fields: [kelasAsalId], references: [id], onDelete: Restrict)
+  kelasTujuan Kelas?          @relation("NaikItemKelasTujuan", fields: [kelasTujuanId], references: [id], onDelete: Restrict)
+
+  @@unique([prosesId, siswaId])
+  @@map("proses_naik_kelas_item")
+}
+
+// 14.14 Tabel impor_sesi.
+model ImporSesi {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  penggunaId         String   @map("pengguna_id") @db.Uuid
+  namaFile           String   @map("nama_file") @db.VarChar(255)
+  pathFile           String   @map("path_file") @db.VarChar(255)
+  mode               String   @db.VarChar(10)
+  barisHeader        Int      @default(1) @map("baris_header")
+  pemetaanJson       Json?    @map("pemetaan_json") @db.JsonB
+  buatKelasOtomatis  Boolean  @default(false) @map("buat_kelas_otomatis")
+  izinkanTimpaKosong Boolean  @default(false) @map("izinkan_timpa_kosong")
+  tahunTujuanId      String   @map("tahun_tujuan_id") @db.Uuid
+  status             String   @db.VarChar(20)
+  pratinjauDilihat   Boolean  @default(false) @map("pratinjau_dilihat")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  pengguna    Pengguna       @relation(fields: [penggunaId], references: [id], onDelete: Restrict)
+  tahunTujuan TahunPelajaran @relation(fields: [tahunTujuanId], references: [id], onDelete: Restrict)
+  logImpor    LogImpor?
+
+  @@map("impor_sesi")
+}
+
+// 14.15 Tabel log_impor.
+model LogImpor {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  imporSesiId    String   @unique @map("impor_sesi_id") @db.Uuid
+  waktu          DateTime @default(now()) @db.Timestamptz(6)
+  penggunaId     String   @map("pengguna_id") @db.Uuid
+  namaFile       String   @map("nama_file") @db.VarChar(255)
+  mode           String   @db.VarChar(10)
+  jumlahBerhasil Int      @map("jumlah_berhasil")
+  jumlahDilewati Int      @map("jumlah_dilewati")
+  jumlahGagal    Int      @map("jumlah_gagal")
+  pathLog        String?  @map("path_log") @db.VarChar(255)
+
+  imporSesi ImporSesi       @relation(fields: [imporSesiId], references: [id], onDelete: Restrict)
+  pengguna  Pengguna        @relation(fields: [penggunaId], references: [id], onDelete: Restrict)
+  baris     LogImporBaris[]
+
+  @@map("log_impor")
+}
+
+// 14.16 Tabel log_impor_baris.
+model LogImporBaris {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  logImporId String  @map("log_impor_id") @db.Uuid
+  nomorBaris Int     @map("nomor_baris")
+  nis        String? @db.VarChar(30)
+  nama       String? @db.VarChar(150)
+  hasil      String  @db.VarChar(20)
+  alasan     String? @db.Text
+
+  logImpor LogImpor @relation(fields: [logImporId], references: [id], onDelete: Restrict)
+
+  @@map("log_impor_baris")
+}
+
+// 14.17 Tabel log_aktivitas — jejak aktivitas inti, hanya tambah (append-only).
+model LogAktivitas {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  waktu      DateTime @default(now()) @db.Timestamptz(6)
+  penggunaId String?  @map("pengguna_id") @db.Uuid
+  aksi       String   @db.VarChar(50)
+  objek      String?  @db.VarChar(50)
+  objekId    String?  @map("objek_id") @db.VarChar(50)
+  ringkasan  String   @db.Text
+
+  pengguna Pengguna? @relation(fields: [penggunaId], references: [id], onDelete: Restrict)
+
+  @@index([waktu], map: "idx_log_aktivitas_waktu")
+  @@index([aksi], map: "idx_log_aktivitas_aksi")
+  @@map("log_aktivitas")
+}
