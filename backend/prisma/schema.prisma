@@ -67,6 +67,8 @@ model Pengguna {
   imporSesi         ImporSesi[]
   logImpor          LogImpor[]
   logAktivitas      LogAktivitas[]
+  raporDiunggah     RaporDokumen[]     @relation("RaporDiunggahOleh")
+  raporDiperbarui   RaporDokumen[]     @relation("RaporDiperbaruiOleh")
 
   @@map("pengguna")
 }
@@ -89,6 +91,7 @@ model TahunPelajaran {
   prosesAsal       ProsesNaikKelas[] @relation("ProsesTahunAsal")
   prosesTujuan     ProsesNaikKelas[] @relation("ProsesTahunTujuan")
   imporSesi        ImporSesi[]
+  raporDokumen     RaporDokumen[]
 
   @@map("tahun_pelajaran")
 }
@@ -110,6 +113,7 @@ model Kelas {
   peristiwaTujuan PeristiwaSiswa[]      @relation("PeristiwaKelasTujuan")
   naikItemAsal    ProsesNaikKelasItem[] @relation("NaikItemKelasAsal")
   naikItemTujuan  ProsesNaikKelasItem[] @relation("NaikItemKelasTujuan")
+  raporDokumen    RaporDokumen[]
 
   @@unique([tahunPelajaranId, namaRombel])
   @@map("kelas")
@@ -165,6 +169,7 @@ model Siswa {
   keanggotaanKelas KeanggotaanKelas[]
   peristiwa        PeristiwaSiswa[]
   naikKelasItems   ProsesNaikKelasItem[]
+  raporDokumen     RaporDokumen[]
 
   @@index([namaLengkap], map: "idx_siswa_nama_lengkap")
   @@index([status], map: "idx_siswa_status")
@@ -355,4 +360,36 @@ model LogAktivitas {
   @@index([waktu], map: "idx_log_aktivitas_waktu")
   @@index([aksi], map: "idx_log_aktivitas_aksi")
   @@map("log_aktivitas")
+}
+
+// Tabel rapor_dokumen — arsip file PDF rapor per siswa, tahun pelajaran, dan semester.
+model RaporDokumen {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  siswaId          String    @map("siswa_id") @db.Uuid
+  tahunPelajaranId String    @map("tahun_pelajaran_id") @db.Uuid
+  kelasId          String?   @map("kelas_id") @db.Uuid
+  semester         String    @db.VarChar(10)
+  namaFileAsli     String    @map("nama_file_asli") @db.VarChar(255)
+  pathFile         String    @map("path_file") @db.VarChar(255)
+  ukuranByte       Int       @map("ukuran_byte")
+  tanggalRapor     DateTime? @map("tanggal_rapor") @db.Date
+  catatan          String?   @db.Text
+  diunggahOlehId   String    @map("diunggah_oleh") @db.Uuid
+  diperbaruiOlehId String    @map("diperbarui_oleh") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  siswa          Siswa          @relation(fields: [siswaId], references: [id], onDelete: Restrict)
+  tahunPelajaran TahunPelajaran @relation(fields: [tahunPelajaranId], references: [id], onDelete: Restrict)
+  kelas          Kelas?         @relation(fields: [kelasId], references: [id], onDelete: Restrict)
+  diunggahOleh   Pengguna       @relation("RaporDiunggahOleh", fields: [diunggahOlehId], references: [id], onDelete: Restrict)
+  diperbaruiOleh Pengguna       @relation("RaporDiperbaruiOleh", fields: [diperbaruiOlehId], references: [id], onDelete: Restrict)
+
+  @@unique([siswaId, tahunPelajaranId, semester], map: "uq_rapor_siswa_tahun_semester")
+  @@index([siswaId], map: "idx_rapor_dokumen_siswa_id")
+  @@index([tahunPelajaranId], map: "idx_rapor_dokumen_tahun_pelajaran_id")
+  @@index([kelasId], map: "idx_rapor_dokumen_kelas_id")
+  @@index([diunggahOlehId], map: "idx_rapor_dokumen_diunggah_oleh")
+  @@index([diperbaruiOlehId], map: "idx_rapor_dokumen_diperbarui_oleh")
+  @@map("rapor_dokumen")
 }

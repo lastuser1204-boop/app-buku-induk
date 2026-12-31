@@ -55,11 +55,15 @@ export function CetakBukuIndukPage() {
   const [fieldKurang, setFieldKurang] = useState(searchParams.get('field_kurang') ?? '');
   const [urutan, setUrutan] = useState<UrutanCetakBatch>('nis');
   const [sertakanFotoBatch, setSertakanFotoBatch] = useState(true);
+  const [sertakanRaporBatch, setSertakanRaporBatch] = useState(true);
+  const [lampirkanPdfRaporBatch, setLampirkanPdfRaporBatch] = useState(false);
 
   // State satuan
   const [searchSatuanInput, setSearchSatuanInput] = useState('');
   const [searchSatuan, setSearchSatuan] = useState('');
   const [sertakanFotoSatuan, setSertakanFotoSatuan] = useState(true);
+  const [sertakanRaporSatuan, setSertakanRaporSatuan] = useState(true);
+  const [lampirkanPdfRaporSatuan, setLampirkanPdfRaporSatuan] = useState(false);
 
   // Feedback & loading aksi cetak
   const [printingBatch, setPrintingBatch] = useState(false);
@@ -114,6 +118,8 @@ export function CetakBukuIndukPage() {
       field_kurang: fieldKurang || undefined,
       urutan,
       sertakan_foto: sertakanFotoBatch,
+      sertakan_rapor: sertakanRaporBatch,
+      lampirkan_pdf_rapor: lampirkanPdfRaporBatch,
     }),
     [
       q,
@@ -127,6 +133,8 @@ export function CetakBukuIndukPage() {
       fieldKurang,
       urutan,
       sertakanFotoBatch,
+      sertakanRaporBatch,
+      lampirkanPdfRaporBatch,
     ],
   );
 
@@ -189,8 +197,12 @@ export function CetakBukuIndukPage() {
       const hasil = await postCetakBatchPdf(batchPayload);
       const durasiInfo =
         hasil.durasiMs !== null ? ` (${(hasil.durasiMs / 1000).toFixed(2)} detik)` : '';
+      const raporInfo =
+        hasil.jumlahRaporTerlampir > 0
+          ? ` dengan ${hasil.jumlahRaporTerlampir} lampiran PDF rapor`
+          : '';
       setSuccessMessage(
-        `PDF batch berisi ${hasil.jumlahSiswa} siswa berhasil dibuat dan diunduh: ${hasil.filename}${durasiInfo}.`,
+        `PDF batch berisi ${hasil.jumlahSiswa} siswa${raporInfo} berhasil dibuat dan diunduh: ${hasil.filename}${durasiInfo}.`,
       );
     } catch (err) {
       setErrorMessage(
@@ -206,11 +218,23 @@ export function CetakBukuIndukPage() {
     setSuccessMessage(null);
     setPrintingSiswaId(siswaId);
     try {
-      const hasil = await postCetakSiswaPdf(siswaId, sertakanFotoSatuan, nis);
+      const hasil = await postCetakSiswaPdf(
+        siswaId,
+        {
+          sertakanFoto: sertakanFotoSatuan,
+          sertakanRapor: sertakanRaporSatuan,
+          lampirkanPdfRapor: lampirkanPdfRaporSatuan,
+        },
+        nis,
+      );
       const durasiInfo =
         hasil.durasiMs !== null ? ` (${(hasil.durasiMs / 1000).toFixed(2)} detik)` : '';
+      const raporInfo =
+        hasil.jumlahRaporTerlampir > 0
+          ? ` + ${hasil.jumlahRaporTerlampir} PDF rapor digabungkan`
+          : '';
       setSuccessMessage(
-        `PDF Buku Induk untuk ${nama} (NIS ${nis}) berhasil diunduh: ${hasil.filename}${durasiInfo}.`,
+        `PDF Buku Induk untuk ${nama} (NIS ${nis}) berhasil diunduh: ${hasil.filename}${raporInfo}${durasiInfo}.`,
       );
     } catch (err) {
       setErrorMessage(
@@ -234,7 +258,7 @@ export function CetakBukuIndukPage() {
         <h1 className="text-xl font-bold text-slate-900">Cetak Buku Induk Siswa (PDF)</h1>
         <p className="mt-1 text-sm text-slate-600">
           Menghasilkan dokumen PDF siap arsip per siswa maupun gabungan batch per kelas atau hasil
-          filter. Nilai dan rapor tidak dicetak pada versi awal.
+          filter, lengkap dengan opsi daftar arsip dan lampiran file PDF rapor.
         </p>
       </div>
 
@@ -494,7 +518,27 @@ export function CetakBukuIndukPage() {
                   onChange={(e) => setSertakanFotoBatch(e.target.checked)}
                   className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-500"
                 />
-                Sertakan pasfoto siswa (jika foto kosong ditampilkan kotak pasfoto)
+                Sertakan pasfoto siswa
+              </label>
+
+              <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-slate-800">
+                <input
+                  type="checkbox"
+                  checked={sertakanRaporBatch}
+                  onChange={(e) => setSertakanRaporBatch(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-500"
+                />
+                Tampilkan daftar arsip rapor
+              </label>
+
+              <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-slate-800">
+                <input
+                  type="checkbox"
+                  checked={lampirkanPdfRaporBatch}
+                  onChange={(e) => setLampirkanPdfRaporBatch(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-500"
+                />
+                Gabungkan file PDF rapor (maks. 20 siswa)
               </label>
             </div>
           </section>
@@ -514,6 +558,11 @@ export function CetakBukuIndukPage() {
                 </p>
                 <p className="mt-1 text-2xl font-bold text-slate-900">
                   {loadingPratinjau ? '...' : `${jumlahBatch} siswa`}
+                  {pratinjau && pratinjau.jumlah_rapor > 0 && (
+                    <span className="ml-2 text-sm font-medium text-slate-600">
+                      ({pratinjau.jumlah_rapor} berkas PDF rapor tersedia)
+                    </span>
+                  )}
                 </p>
                 <p className="mt-0.5 text-xs text-slate-600">
                   {pratinjau?.filter_aktif.tahun_pelajaran_nama
@@ -607,15 +656,35 @@ export function CetakBukuIndukPage() {
               <Button type="submit">Cari</Button>
             </form>
 
-            <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-slate-800">
-              <input
-                type="checkbox"
-                checked={sertakanFotoSatuan}
-                onChange={(e) => setSertakanFotoSatuan(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-500"
-              />
-              Sertakan pasfoto siswa
-            </label>
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-slate-800">
+                <input
+                  type="checkbox"
+                  checked={sertakanFotoSatuan}
+                  onChange={(e) => setSertakanFotoSatuan(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-500"
+                />
+                Pasfoto
+              </label>
+              <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-slate-800">
+                <input
+                  type="checkbox"
+                  checked={sertakanRaporSatuan}
+                  onChange={(e) => setSertakanRaporSatuan(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-500"
+                />
+                Daftar Rapor
+              </label>
+              <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-slate-800">
+                <input
+                  type="checkbox"
+                  checked={lampirkanPdfRaporSatuan}
+                  onChange={(e) => setLampirkanPdfRaporSatuan(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-500"
+                />
+                Gabung PDF Rapor
+              </label>
+            </div>
           </div>
 
           {errorSatuan && (

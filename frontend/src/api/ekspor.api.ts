@@ -14,6 +14,7 @@ export interface EksporRingkasanResponse {
   total_kelas: number;
   total_keanggotaan_kelas: number;
   total_peristiwa: number;
+  total_rapor: number;
   ekspor_terakhir: {
     id: string;
     waktu: string;

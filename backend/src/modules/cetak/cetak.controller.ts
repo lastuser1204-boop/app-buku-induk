@@ -20,11 +20,19 @@ export class CetakController {
     @Res() res: Response,
   ): Promise<void> {
     const sertakanFoto = query.sertakan_foto ?? body?.sertakan_foto ?? true;
-    const hasil = await this.cetakService.cetakSatuSiswa(id, sertakanFoto);
+    const sertakanRapor = query.sertakan_rapor ?? body?.sertakan_rapor ?? true;
+    const lampirkanPdfRapor =
+      query.lampirkan_pdf_rapor ?? body?.lampirkan_pdf_rapor ?? false;
+    const hasil = await this.cetakService.cetakSatuSiswa(id, {
+      sertakanFoto,
+      sertakanRapor,
+      lampirkanPdfRapor,
+    });
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${hasil.filename}"`);
     res.setHeader('X-Jumlah-Siswa', String(hasil.jumlahSiswa));
+    res.setHeader('X-Rapor-Terlampir', String(hasil.jumlahRaporTerlampir));
     res.setHeader('X-Durasi-Ms', String(hasil.durasiMs));
     res.setHeader('Cache-Control', 'no-store');
     res.send(hasil.buffer);
@@ -52,6 +60,7 @@ export class CetakController {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${hasil.filename}"`);
     res.setHeader('X-Jumlah-Siswa', String(hasil.jumlahSiswa));
+    res.setHeader('X-Rapor-Terlampir', String(hasil.jumlahRaporTerlampir));
     res.setHeader('X-Durasi-Ms', String(hasil.durasiMs));
     res.setHeader('Cache-Control', 'no-store');
     res.send(hasil.buffer);

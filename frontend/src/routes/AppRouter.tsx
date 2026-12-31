@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from '../layouts/AppLayout';
 import { AksesDitolakPage } from '../pages/AksesDitolakPage';
+import { ArsipRaporPage } from '../pages/ArsipRaporPage';
 import { CetakBukuIndukPage } from '../pages/CetakBukuIndukPage';
 import { DashboardPage } from '../pages/DashboardPage';
 import { EksporCadanganPage } from '../pages/EksporCadanganPage';
@@ -77,6 +78,7 @@ export function AppRouter() {
               <Route path="/siswa/:id/mutasi" element={<SiswaMutasiPage />} />
 
               <Route path="/impor" element={<ImporDapodikPage />} />
+              <Route path="/rapor" element={<ArsipRaporPage />} />
               <Route path="/cetak" element={<CetakBukuIndukPage />} />
 
               <Route element={<RoleRoute roles={['Admin']} />}>

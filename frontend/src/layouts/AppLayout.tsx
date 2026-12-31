@@ -59,6 +59,9 @@ export function AppLayout() {
           <NavLink to="/siswa" className={navLinkClass}>
             Daftar Siswa
           </NavLink>
+          <NavLink to="/rapor" className={navLinkClass}>
+            Arsip Rapor (PDF)
+          </NavLink>
           <NavLink to="/impor" className={navLinkClass}>
             Impor Dapodik
           </NavLink>

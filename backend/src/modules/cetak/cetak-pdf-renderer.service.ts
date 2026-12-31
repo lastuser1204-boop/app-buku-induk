@@ -228,6 +228,52 @@ export class CetakPdfRendererService implements OnModuleDestroy {
     }
   }
 
+  /**
+   * Merender beberapa dokumen HTML menjadi array PDF Buffer dalam satu sesi browser
+   * (digunakan saat menggabungkan lembar Buku Induk per siswa dengan lampiran PDF rapornya).
+   */
+  async renderPdfMany(
+    docs: Array<{ html: string; footerTemplate: string }>,
+  ): Promise<Buffer[]> {
+    const isServerless = this.isServerlessEnv();
+    const browser = isServerless
+      ? await this.launchBrowser()
+      : await this.getReusableBrowser();
+    const page = await browser.newPage();
+
+    try {
+      const results: Buffer[] = [];
+      for (const doc of docs) {
+        await page.setContent(doc.html, {
+          waitUntil: 'domcontentloaded',
+        });
+        await page.emulateMediaType('print');
+
+        const pdfBytes = await page.pdf({
+          format: 'A4',
+          printBackground: true,
+          displayHeaderFooter: true,
+          headerTemplate: '<span></span>',
+          footerTemplate: doc.footerTemplate,
+          margin: {
+            top: '14mm',
+            right: '14mm',
+            bottom: '20mm',
+            left: '14mm',
+          },
+          preferCSSPageSize: false,
+        });
+        results.push(Buffer.from(pdfBytes));
+      }
+      return results;
+    } finally {
+      await page.close().catch(() => undefined);
+      if (isServerless) {
+        await browser.close().catch(() => undefined);
+      }
+    }
+  }
+
   async onModuleDestroy(): Promise<void> {
     if (this.browser) {
       await this.browser.close().catch(() => undefined);

@@ -38,6 +38,9 @@ const AKSI_INTI_DEFAULT = [
   'buat_kelas',
   'ubah_kelas',
   'nonaktifkan_kelas',
+  'unggah_rapor',
+  'ganti_rapor',
+  'hapus_rapor',
 ];
 
 @Injectable()

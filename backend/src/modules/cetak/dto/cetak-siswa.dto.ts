@@ -17,6 +17,18 @@ export class CetakSiswaQueryDto {
   @IsOptional()
   @IsBoolean({ message: 'Opsi sertakan_foto harus berupa nilai boolean (true atau false).' })
   sertakan_foto?: boolean;
+
+  @Transform(parseOptionalBoolean)
+  @IsOptional()
+  @IsBoolean({ message: 'Opsi sertakan_rapor harus berupa nilai boolean (true atau false).' })
+  sertakan_rapor?: boolean;
+
+  @Transform(parseOptionalBoolean)
+  @IsOptional()
+  @IsBoolean({
+    message: 'Opsi lampirkan_pdf_rapor harus berupa nilai boolean (true atau false).',
+  })
+  lampirkan_pdf_rapor?: boolean;
 }
 
 export class CetakSiswaBodyDto {
@@ -24,4 +36,16 @@ export class CetakSiswaBodyDto {
   @IsOptional()
   @IsBoolean({ message: 'Opsi sertakan_foto harus berupa nilai boolean (true atau false).' })
   sertakan_foto?: boolean;
+
+  @Transform(parseOptionalBoolean)
+  @IsOptional()
+  @IsBoolean({ message: 'Opsi sertakan_rapor harus berupa nilai boolean (true atau false).' })
+  sertakan_rapor?: boolean;
+
+  @Transform(parseOptionalBoolean)
+  @IsOptional()
+  @IsBoolean({
+    message: 'Opsi lampirkan_pdf_rapor harus berupa nilai boolean (true atau false).',
+  })
+  lampirkan_pdf_rapor?: boolean;
 }

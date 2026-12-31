@@ -70,6 +70,9 @@ export const AKSI_LOG_LABELS: Record<string, string> = {
   buat_kelas: 'Buat kelas',
   ubah_kelas: 'Ubah kelas',
   nonaktifkan_kelas: 'Nonaktifkan kelas',
+  unggah_rapor: 'Unggah PDF rapor',
+  ganti_rapor: 'Ganti PDF rapor',
+  hapus_rapor: 'Hapus PDF rapor',
 };
 
 export function formatAksiLogLabel(aksi: string): string {

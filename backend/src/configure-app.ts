@@ -33,6 +33,7 @@ export function configureApp(app: INestApplication, config: ConfigService): void
       'X-Jumlah-Siswa',
       'X-Durasi-Ms',
       'X-Ekspor-Jumlah-Siswa',
+      'X-Rapor-Terlampir',
     ],
   });
 

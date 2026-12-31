@@ -8,6 +8,7 @@ import { Alert } from '../components/Alert';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { useAuth } from '../features/auth/auth.context';
+import { SiswaRaporSection } from '../features/rapor/SiswaRaporSection';
 import { ArsipSiswaModal } from '../features/siswa/ArsipSiswaModal';
 import {
   JENIS_PERISTIWA_LABEL,
@@ -49,6 +50,8 @@ export function SiswaDetailPage() {
   const [notice, setNotice] = useState<string | null>(navNotice);
   const [cetakError, setCetakError] = useState<string | null>(null);
   const [sertakanFotoCetak, setSertakanFotoCetak] = useState(true);
+  const [sertakanRaporCetak, setSertakanRaporCetak] = useState(true);
+  const [lampirkanPdfRapor, setLampirkanPdfRapor] = useState(false);
   const [printingPdf, setPrintingPdf] = useState(false);
   const [showArsipModal, setShowArsipModal] = useState(false);
 
@@ -99,10 +102,22 @@ export function SiswaDetailPage() {
     setNotice(null);
     setPrintingPdf(true);
     try {
-      const hasil = await postCetakSiswaPdf(detail.id, sertakanFotoCetak, detail.nis);
+      const hasil = await postCetakSiswaPdf(
+        detail.id,
+        {
+          sertakanFoto: sertakanFotoCetak,
+          sertakanRapor: sertakanRaporCetak,
+          lampirkanPdfRapor,
+        },
+        detail.nis,
+      );
       const durasiInfo =
         hasil.durasiMs !== null ? ` (${(hasil.durasiMs / 1000).toFixed(2)} detik)` : '';
-      setNotice(`PDF Buku Induk berhasil diunduh: ${hasil.filename}${durasiInfo}.`);
+      const raporInfo =
+        hasil.jumlahRaporTerlampir > 0
+          ? ` + ${hasil.jumlahRaporTerlampir} PDF rapor digabungkan`
+          : '';
+      setNotice(`PDF Buku Induk berhasil diunduh: ${hasil.filename}${raporInfo}${durasiInfo}.`);
     } catch (err) {
       setCetakError(
         await extractApiErrorMessageAsync(err, 'Gagal mencetak PDF Buku Induk siswa.'),
@@ -160,7 +175,25 @@ export function SiswaDetailPage() {
               onChange={(e) => setSertakanFotoCetak(e.target.checked)}
               className="h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
             />
-            Foto di PDF
+            Foto
+          </label>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700">
+            <input
+              type="checkbox"
+              checked={sertakanRaporCetak}
+              onChange={(e) => setSertakanRaporCetak(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
+            />
+            Daftar Rapor
+          </label>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700">
+            <input
+              type="checkbox"
+              checked={lampirkanPdfRapor}
+              onChange={(e) => setLampirkanPdfRapor(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
+            />
+            Gabung PDF Rapor
           </label>
           <Button variant="secondary" disabled={printingPdf} onClick={handleCetakPdf}>
             {printingPdf ? 'Mencetak PDF...' : 'Cetak Buku Induk (PDF)'}
@@ -474,6 +507,14 @@ export function SiswaDetailPage() {
           </table>
         </div>
       </section>
+
+      {/* Arsip Rapor Semester (PDF) */}
+      <SiswaRaporSection
+        siswaId={detail.id}
+        namaSiswa={detail.nama_lengkap}
+        nis={detail.nis}
+        isAdmin={isAdmin}
+      />
 
       {/* Metadata Pencatatan */}
       <section className="rounded-lg border border-slate-200 bg-slate-50 px-6 py-4 text-xs text-slate-600">

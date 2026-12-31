@@ -71,6 +71,7 @@ export class EksporService {
       totalKelas,
       totalKeanggotaanKelas,
       totalPeristiwa,
+      totalRapor,
       eksporTerakhir,
     ] = await Promise.all([
       this.prisma.siswa.count(),
@@ -80,6 +81,7 @@ export class EksporService {
       this.prisma.kelas.count(),
       this.prisma.keanggotaanKelas.count(),
       this.prisma.peristiwaSiswa.count(),
+      this.prisma.raporDokumen.count(),
       this.prisma.logAktivitas.findFirst({
         where: { aksi: 'ekspor' },
         orderBy: { waktu: 'desc' },
@@ -97,6 +99,7 @@ export class EksporService {
       total_kelas: totalKelas,
       total_keanggotaan_kelas: totalKeanggotaanKelas,
       total_peristiwa: totalPeristiwa,
+      total_rapor: totalRapor,
       ekspor_terakhir: eksporTerakhir
         ? {
             id: eksporTerakhir.id,
@@ -131,6 +134,14 @@ export class EksporService {
               kelasTujuan: { select: { namaRombel: true } },
             },
             orderBy: [{ tanggal: 'asc' }, { createdAt: 'asc' }],
+          },
+          raporDokumen: {
+            include: {
+              tahunPelajaran: { select: { nama: true } },
+              kelas: { select: { namaRombel: true } },
+              diunggahOleh: { select: { nama: true, username: true } },
+            },
+            orderBy: [{ tahunPelajaran: { nama: 'asc' } }, { semester: 'asc' }],
           },
         },
       }),
@@ -214,6 +225,7 @@ export class EksporService {
         'alamat_orang_tua',
         'riwayat_kelas',
         'riwayat_peristiwa',
+        'arsip_rapor',
       ];
 
       const lines: string[] = [headers.join(',')];
@@ -239,6 +251,10 @@ export class EksporService {
               .join('; ');
             return `${formatDateOnlyIso(p.tanggal) ?? '-'} - ${p.jenis}${detail ? ` (${detail})` : ''}`;
           })
+          .join(' | ');
+
+        const arsipRaporText = s.raporDokumen
+          .map((r) => `${r.tahunPelajaran.nama} ${r.semester}: ${r.namaFileAsli}`)
           .join(' | ');
 
         const rowValues: Record<string, string | number | null | undefined> = {
@@ -295,6 +311,7 @@ export class EksporService {
           alamat_orang_tua: ortu?.alamatOrangTua ?? '',
           riwayat_kelas: riwayatKelasText,
           riwayat_peristiwa: riwayatPeristiwaText,
+          arsip_rapor: arsipRaporText,
         };
 
         lines.push(
@@ -573,7 +590,47 @@ export class EksporService {
         });
       }
 
-      // Sheet 6: Ringkasan Cadangan
+      // Sheet 6: Arsip Rapor (PDF)
+      const sheetRapor = workbook.addWorksheet('Arsip Rapor');
+      sheetRapor.columns = [
+        { header: 'NIS', key: 'nis', width: 16, style: { numFmt: '@' } },
+        { header: 'Nama Siswa', key: 'nama_siswa', width: 30 },
+        { header: 'Tahun Pelajaran', key: 'tahun_pelajaran', width: 18 },
+        { header: 'Kelas / Rombel', key: 'nama_rombel', width: 16 },
+        { header: 'Semester', key: 'semester', width: 12 },
+        { header: 'Tanggal Rapor', key: 'tanggal_rapor', width: 16 },
+        { header: 'Nama File Asli', key: 'nama_file_asli', width: 36 },
+        { header: 'Ukuran (Byte)', key: 'ukuran_byte', width: 16 },
+        { header: 'Catatan', key: 'catatan', width: 30 },
+        { header: 'Diunggah Oleh', key: 'diunggah_oleh', width: 24 },
+        { header: 'Waktu Diperbarui', key: 'updated_at', width: 24 },
+      ];
+      sheetRapor.getRow(1).font = { bold: true };
+      sheetRapor.views = [{ state: 'frozen', ySplit: 1 }];
+
+      let totalRapor = 0;
+      for (const s of siswaList) {
+        for (const r of s.raporDokumen) {
+          totalRapor += 1;
+          const row = sheetRapor.addRow({
+            nis: String(s.nis),
+            nama_siswa: s.namaLengkap,
+            tahun_pelajaran: r.tahunPelajaran.nama,
+            nama_rombel: r.kelas?.namaRombel ?? '',
+            semester: r.semester,
+            tanggal_rapor: formatDateOnlyIso(r.tanggalRapor) ?? '',
+            nama_file_asli: r.namaFileAsli,
+            ukuran_byte: r.ukuranByte,
+            catatan: r.catatan ?? '',
+            diunggah_oleh: `${r.diunggahOleh.nama} (@${r.diunggahOleh.username})`,
+            updated_at: formatWaktuIndonesia(r.updatedAt),
+          });
+          row.getCell('nis').numFmt = '@';
+          row.getCell('nis').value = String(s.nis);
+        }
+      }
+
+      // Sheet 7: Ringkasan Cadangan
       const sheetRingkasan = workbook.addWorksheet('Ringkasan Cadangan');
       sheetRingkasan.columns = [
         { header: 'Informasi', key: 'label', width: 34 },
@@ -589,6 +646,7 @@ export class EksporService {
       sheetRingkasan.addRow({ label: 'Jumlah Siswa Arsip', value: totalArsip });
       sheetRingkasan.addRow({ label: 'Total Baris Riwayat Kelas', value: totalKeanggotaan });
       sheetRingkasan.addRow({ label: 'Total Baris Riwayat Peristiwa', value: totalPeristiwa });
+      sheetRingkasan.addRow({ label: 'Total Arsip Rapor (PDF)', value: totalRapor });
       sheetRingkasan.addRow({ label: 'Total Kelas / Rombel', value: kelasList.length });
       sheetRingkasan.addRow({ label: 'Total Tahun Pelajaran', value: tahunList.length });
 

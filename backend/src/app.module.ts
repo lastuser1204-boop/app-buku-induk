@@ -15,6 +15,7 @@ import { KelasModule } from './modules/kelas/kelas.module';
 import { LogAktivitasModule } from './modules/log-aktivitas/log-aktivitas.module';
 import { NaikKelasModule } from './modules/naik-kelas/naik-kelas.module';
 import { PenggunaModule } from './modules/pengguna/pengguna.module';
+import { RaporModule } from './modules/rapor/rapor.module';
 import { SekolahModule } from './modules/sekolah/sekolah.module';
 import { SetupModule } from './modules/setup/setup.module';
 import { SiswaModule } from './modules/siswa/siswa.module';
@@ -49,6 +50,7 @@ import { PrismaModule } from './prisma/prisma.module';
     NaikKelasModule,
     CetakModule,
     EksporModule,
+    RaporModule,
   ],
   providers: [
     {

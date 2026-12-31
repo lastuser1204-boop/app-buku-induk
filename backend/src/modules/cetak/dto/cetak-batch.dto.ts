@@ -96,6 +96,16 @@ export class CetakBatchDto {
 
   @Transform(parseOptionalBoolean)
   @IsOptional()
+  @IsBoolean({ message: 'Opsi sertakan_rapor harus berupa nilai boolean.' })
+  sertakan_rapor?: boolean;
+
+  @Transform(parseOptionalBoolean)
+  @IsOptional()
+  @IsBoolean({ message: 'Opsi lampirkan_pdf_rapor harus berupa nilai boolean.' })
+  lampirkan_pdf_rapor?: boolean;
+
+  @Transform(parseOptionalBoolean)
+  @IsOptional()
   @IsBoolean({ message: 'Opsi pratinjau harus berupa nilai boolean.' })
   pratinjau?: boolean;
 }

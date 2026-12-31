@@ -17,6 +17,9 @@ const AKSI_BADGE_VARIANT: Record<string, 'success' | 'danger' | 'warning' | 'inf
   naik_kelas: 'warning',
   batal_naik_kelas: 'warning',
   pulihkan_admin: 'warning',
+  unggah_rapor: 'success',
+  ganti_rapor: 'info',
+  hapus_rapor: 'danger',
 };
 
 export function LogAktivitasPage() {

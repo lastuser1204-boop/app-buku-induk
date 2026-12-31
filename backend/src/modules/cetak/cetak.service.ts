@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import * as path from 'path';
+import { PDFDocument } from 'pdf-lib';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SekolahService } from '../sekolah/sekolah.service';
 import { SiswaService } from '../siswa/siswa.service';
@@ -21,8 +22,11 @@ export interface HasilPdfCetak {
   buffer: Buffer;
   filename: string;
   jumlahSiswa: number;
+  jumlahRaporTerlampir: number;
   durasiMs: number;
 }
+
+const MAX_BATCH_WITH_RAPOR_PDF = 20;
 
 @Injectable()
 export class CetakService {
@@ -34,6 +38,39 @@ export class CetakService {
     private readonly templateService: CetakTemplateService,
     private readonly pdfRenderer: CetakPdfRendererService,
   ) {}
+
+  private async mergeSheetWithRaporPdfs(
+    mergedDoc: PDFDocument,
+    sheetBuffer: Buffer,
+    item: SiswaCetakItem,
+    strict: boolean,
+  ): Promise<number> {
+    const sheetDoc = await PDFDocument.load(sheetBuffer);
+    const sheetPages = await mergedDoc.copyPages(sheetDoc, sheetDoc.getPageIndices());
+    for (const page of sheetPages) {
+      mergedDoc.addPage(page);
+    }
+
+    let attached = 0;
+    for (const rapor of item.siswa.raporDokumen) {
+      try {
+        const raporBuf = await this.storage.get(rapor.pathFile);
+        const raporDoc = await PDFDocument.load(raporBuf, { ignoreEncryption: true });
+        const raporPages = await mergedDoc.copyPages(raporDoc, raporDoc.getPageIndices());
+        for (const page of raporPages) {
+          mergedDoc.addPage(page);
+        }
+        attached += 1;
+      } catch (err) {
+        if (strict) {
+          throw new BadRequestException(
+            `Gagal menggabungkan PDF rapor TP ${rapor.tahunPelajaran.nama} Semester ${rapor.semester} (${rapor.namaFileAsli}): ${err instanceof Error ? err.message : 'berkas tidak dapat dibaca'}.`,
+          );
+        }
+      }
+    }
+    return attached;
+  }
 
   private async readImageAsDataUri(relativePath: string | null | undefined, folder: 'logo' | 'foto'): Promise<string | null> {
     if (!relativePath?.trim()) return null;
@@ -68,8 +105,18 @@ export class CetakService {
     await this.storage.put(key, buffer, { contentType: 'application/pdf' });
   }
 
-  async cetakSatuSiswa(id: string, sertakanFoto = true): Promise<HasilPdfCetak> {
+  async cetakSatuSiswa(
+    id: string,
+    opts?: {
+      sertakanFoto?: boolean;
+      sertakanRapor?: boolean;
+      lampirkanPdfRapor?: boolean;
+    },
+  ): Promise<HasilPdfCetak> {
     const startedAt = Date.now();
+    const sertakanFoto = opts?.sertakanFoto ?? true;
+    const sertakanRapor = opts?.sertakanRapor ?? true;
+    const lampirkanPdfRapor = opts?.lampirkanPdfRapor ?? false;
     const sekolah = await this.sekolahService.pastikanSiapCetak();
 
     const siswa = await this.prisma.siswa.findUnique({
@@ -85,23 +132,42 @@ export class CetakService {
       sertakanFoto ? this.readImageAsDataUri(siswa.fotoPath, 'foto') : Promise.resolve(null),
     ]);
 
+    const item: SiswaCetakItem = { siswa, fotoDataUri };
     const { html, footerTemplate } = this.templateService.buildHtmlDocument({
       sekolah,
       logoDataUri,
-      items: [{ siswa, fotoDataUri }],
+      items: [item],
       sertakanFoto,
+      sertakanRapor,
+      lampirkanPdfRapor,
       tanggalCetak: new Date(),
       judulDokumen: `Buku Induk Siswa - ${siswa.nis} - ${siswa.namaLengkap}`,
     });
 
-    const buffer = await this.pdfRenderer.renderPdf({ html, footerTemplate });
-    await this.savePdfToStorage('siswa', buffer);
+    const baseBuffer = await this.pdfRenderer.renderPdf({ html, footerTemplate });
+
+    let finalBuffer = baseBuffer;
+    let jumlahRaporTerlampir = 0;
+
+    if (lampirkanPdfRapor && siswa.raporDokumen.length > 0) {
+      const mergedDoc = await PDFDocument.create();
+      jumlahRaporTerlampir = await this.mergeSheetWithRaporPdfs(
+        mergedDoc,
+        baseBuffer,
+        item,
+        true,
+      );
+      finalBuffer = Buffer.from(await mergedDoc.save());
+    }
+
+    await this.savePdfToStorage('siswa', finalBuffer);
 
     const safeNis = this.sanitizeFilenamePart(siswa.nis);
     return {
-      buffer,
+      buffer: finalBuffer,
       filename: `buku-induk-${safeNis}.pdf`,
       jumlahSiswa: 1,
+      jumlahRaporTerlampir,
       durasiMs: Date.now() - startedAt,
     };
   }
@@ -124,8 +190,11 @@ export class CetakService {
     if (resolved.emptyBecauseNoTahunBerjalan) {
       return {
         jumlah_siswa: 0,
+        jumlah_rapor: 0,
         urutan,
         sertakan_foto: dto.sertakan_foto ?? true,
+        sertakan_rapor: dto.sertakan_rapor ?? true,
+        lampirkan_pdf_rapor: dto.lampirkan_pdf_rapor ?? false,
         siap_cetak: siapCetak,
         pesan_profil: pesanProfil,
         filter_aktif: {
@@ -143,8 +212,9 @@ export class CetakService {
         ? [{ namaLengkap: 'asc' as const }, { nis: 'asc' as const }]
         : [{ nis: 'asc' as const }, { namaLengkap: 'asc' as const }];
 
-    const [jumlahSiswa, contohRows] = await this.prisma.$transaction([
+    const [jumlahSiswa, jumlahRapor, contohRows] = await this.prisma.$transaction([
       this.prisma.siswa.count({ where: resolved.where }),
+      this.prisma.raporDokumen.count({ where: { siswa: resolved.where } }),
       this.prisma.siswa.findMany({
         where: resolved.where,
         orderBy,
@@ -157,6 +227,7 @@ export class CetakService {
           status: true,
           diarsipkan: true,
           fotoPath: true,
+          _count: { select: { raporDokumen: true } },
           keanggotaanKelas: {
             include: {
               tahunPelajaran: { select: { id: true, nama: true, status: true } },
@@ -170,8 +241,11 @@ export class CetakService {
 
     return {
       jumlah_siswa: jumlahSiswa,
+      jumlah_rapor: jumlahRapor,
       urutan,
       sertakan_foto: dto.sertakan_foto ?? true,
+      sertakan_rapor: dto.sertakan_rapor ?? true,
+      lampirkan_pdf_rapor: dto.lampirkan_pdf_rapor ?? false,
       siap_cetak: siapCetak,
       pesan_profil: pesanProfil,
       filter_aktif: {
@@ -198,6 +272,7 @@ export class CetakService {
           status: s.status,
           diarsipkan: s.diarsipkan,
           ada_foto: Boolean(s.fotoPath?.trim()),
+          jumlah_rapor: s._count.raporDokumen,
           nama_rombel: chosen?.kelas?.namaRombel ?? null,
         };
       }),
@@ -208,6 +283,8 @@ export class CetakService {
     const startedAt = Date.now();
     const sekolah = await this.sekolahService.pastikanSiapCetak();
     const sertakanFoto = dto.sertakan_foto ?? true;
+    const sertakanRapor = dto.sertakan_rapor ?? true;
+    const lampirkanPdfRapor = dto.lampirkan_pdf_rapor ?? false;
     const urutan = dto.urutan ?? 'nis';
 
     const resolved = await this.siswaService.resolveFilterWhere(dto);
@@ -234,6 +311,12 @@ export class CetakService {
       );
     }
 
+    if (lampirkanPdfRapor && siswaList.length > MAX_BATCH_WITH_RAPOR_PDF) {
+      throw new BadRequestException(
+        `Penggabungan lampiran PDF rapor pada cetak batch dibatasi maksimal ${MAX_BATCH_WITH_RAPOR_PDF} siswa sekaligus (filter saat ini memuat ${siswaList.length} siswa). Persempit filter per kelas atau matikan opsi "Gabungkan file PDF rapor".`,
+      );
+    }
+
     const [logoDataUri, fotoList] = await Promise.all([
       this.readImageAsDataUri(sekolah.logoPath, 'logo'),
       sertakanFoto
@@ -249,16 +332,50 @@ export class CetakService {
     }));
 
     const tanggalCetak = new Date();
-    const { html, footerTemplate } = this.templateService.buildHtmlDocument({
-      sekolah,
-      logoDataUri,
-      items,
-      sertakanFoto,
-      tanggalCetak,
-      judulDokumen: `Buku Induk Siswa Batch (${siswaList.length} siswa)`,
-    });
+    const hasAnyRaporPdf =
+      lampirkanPdfRapor && items.some((it) => it.siswa.raporDokumen.length > 0);
 
-    const buffer = await this.pdfRenderer.renderPdf({ html, footerTemplate });
+    let buffer: Buffer;
+    let jumlahRaporTerlampir = 0;
+
+    if (hasAnyRaporPdf) {
+      const docs = items.map((item) =>
+        this.templateService.buildHtmlDocument({
+          sekolah,
+          logoDataUri,
+          items: [item],
+          sertakanFoto,
+          sertakanRapor,
+          lampirkanPdfRapor: true,
+          tanggalCetak,
+          judulDokumen: `Buku Induk Siswa - ${item.siswa.nis}`,
+        }),
+      );
+      const sheetBuffers = await this.pdfRenderer.renderPdfMany(docs);
+      const mergedDoc = await PDFDocument.create();
+      for (let i = 0; i < items.length; i += 1) {
+        jumlahRaporTerlampir += await this.mergeSheetWithRaporPdfs(
+          mergedDoc,
+          sheetBuffers[i],
+          items[i],
+          false,
+        );
+      }
+      buffer = Buffer.from(await mergedDoc.save());
+    } else {
+      const { html, footerTemplate } = this.templateService.buildHtmlDocument({
+        sekolah,
+        logoDataUri,
+        items,
+        sertakanFoto,
+        sertakanRapor,
+        lampirkanPdfRapor: false,
+        tanggalCetak,
+        judulDokumen: `Buku Induk Siswa Batch (${siswaList.length} siswa)`,
+      });
+      buffer = await this.pdfRenderer.renderPdf({ html, footerTemplate });
+    }
+
     await this.savePdfToStorage('batch', buffer);
 
     const stamp = this.formatDateStampJakarta(tanggalCetak);
@@ -266,6 +383,7 @@ export class CetakService {
       buffer,
       filename: `buku-induk-batch-${stamp}-${siswaList.length}-siswa.pdf`,
       jumlahSiswa: siswaList.length,
+      jumlahRaporTerlampir,
       durasiMs: Date.now() - startedAt,
     };
   }

@@ -17,6 +17,18 @@ export interface StoragePutOptions {
   cacheControl?: string;
 }
 
+export type SignedUploadUrlResult =
+  | {
+      mode: 'signed';
+      key: string;
+      signedUrl: string;
+      token: string;
+    }
+  | {
+      mode: 'direct';
+      key: string;
+    };
+
 @Injectable()
 export class StorageService {
   private readonly logger = new Logger(StorageService.name);
@@ -61,6 +73,47 @@ export class StorageService {
 
   getBucket(): string {
     return this.bucket;
+  }
+
+  supportsSignedUpload(): boolean {
+    return this.driver === 'supabase' && this.supabaseClient !== null;
+  }
+
+  async createSignedUploadUrl(
+    relativePath: string,
+    options?: { upsert?: boolean },
+  ): Promise<SignedUploadUrlResult> {
+    const key = this.normalizeKey(relativePath);
+
+    if (this.driver !== 'supabase') {
+      return {
+        mode: 'direct',
+        key,
+      };
+    }
+
+    const supabase = this.getSupabase();
+    const { data, error } = await supabase.storage
+      .from(this.bucket)
+      .createSignedUploadUrl(key, {
+        upsert: options?.upsert ?? false,
+      });
+
+    if (error || !data?.signedUrl || !data?.token) {
+      this.logger.error(
+        `Gagal membuat signed upload URL untuk "${key}" di bucket "${this.bucket}": ${JSON.stringify(error)}`,
+      );
+      throw new InternalServerErrorException(
+        'Gagal menyiapkan URL unggah berkas ke penyimpanan server.',
+      );
+    }
+
+    return {
+      mode: 'signed',
+      key: data.path || key,
+      signedUrl: data.signedUrl,
+      token: data.token,
+    };
   }
 
   /**

@@ -69,7 +69,7 @@ export function EksporCadanganPage() {
       {/* Ringkasan Isi Cadangan */}
       <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="text-base font-semibold text-slate-900">Cakupan Data yang Akan Diekspor</h2>
-        <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-7">
           <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
             <p className="text-xs font-medium text-slate-600">Total Siswa</p>
             <p className="mt-1 text-xl font-bold text-slate-900">
@@ -104,6 +104,12 @@ export function EksporCadanganPage() {
             <p className="text-xs font-medium text-slate-600">Riwayat Peristiwa</p>
             <p className="mt-1 text-xl font-bold text-slate-900">
               {isLoading ? '...' : (ringkasan?.total_peristiwa ?? 0)}
+            </p>
+          </div>
+          <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
+            <p className="text-xs font-medium text-slate-600">Arsip Rapor PDF</p>
+            <p className="mt-1 text-xl font-bold text-slate-900">
+              {isLoading ? '...' : (ringkasan?.total_rapor ?? 0)}
             </p>
           </div>
         </div>
@@ -142,8 +148,9 @@ export function EksporCadanganPage() {
                   Excel Workbook (.xlsx) — Direkomendasikan
                 </p>
                 <p className="mt-1 text-xs text-slate-600">
-                  Berisi 6 lembar kerja terpisah: Siswa &amp; Orang Tua, Riwayat Kelas, Riwayat
-                  Peristiwa, Kelas, Tahun Pelajaran, dan Ringkasan Cadangan.
+                  Berisi 7 lembar kerja terpisah: Siswa &amp; Orang Tua, Riwayat Kelas, Riwayat
+                  Peristiwa, Kelas, Tahun Pelajaran, Arsip Rapor (metadata PDF), dan Ringkasan
+                  Cadangan.
                 </p>
               </div>
             </div>

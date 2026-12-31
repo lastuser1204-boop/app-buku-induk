@@ -23,6 +23,13 @@ export const CETAK_SISWA_INCLUDE = {
     },
     orderBy: [{ tanggal: 'asc' }, { createdAt: 'asc' }],
   },
+  raporDokumen: {
+    include: {
+      tahunPelajaran: { select: { id: true, nama: true, status: true } },
+      kelas: { select: { id: true, namaRombel: true, tingkat: true } },
+    },
+    orderBy: [{ tahunPelajaran: { nama: 'asc' } }, { semester: 'asc' }],
+  },
 } satisfies Prisma.SiswaInclude;
 
 export type SiswaCetakRecord = Prisma.SiswaGetPayload<{
@@ -107,11 +114,20 @@ export class CetakTemplateService {
     return jk || '-';
   }
 
+  private formatUkuranByte(bytes: number): string {
+    if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
   private renderStudentSheet(
     sekolah: Sekolah,
     logoDataUri: string | null,
     item: SiswaCetakItem,
     sertakanFoto: boolean,
+    sertakanRapor: boolean,
+    lampirkanPdfRapor: boolean,
     tanggalCetakStr: string,
   ): string {
     const s = item.siswa;
@@ -238,6 +254,48 @@ export class CetakTemplateService {
 
     const tempatTanggalLahir = `${this.esc(s.tempatLahir)}, ${this.esc(formatTanggalDateOnlyIndonesia(s.tanggalLahir))}`;
     const tempatTtd = sekolah.kabupatenKota?.trim() || '........................';
+
+    const raporRows =
+      s.raporDokumen.length === 0
+        ? `<tr><td colspan="5" class="empty-cell">Belum ada arsip PDF rapor yang diunggah.</td></tr>`
+        : s.raporDokumen
+            .map((r) => `
+              <tr>
+                <td class="nowrap">${this.esc(r.tahunPelajaran.nama)}</td>
+                <td class="nowrap">${this.esc(r.kelas?.namaRombel ?? '-')}</td>
+                <td class="nowrap">${this.esc(r.semester)}</td>
+                <td class="nowrap">${r.tanggalRapor ? this.esc(formatTanggalDateOnlyIndonesia(r.tanggalRapor)) : '-'}</td>
+                <td class="wrap-break">${this.esc(r.namaFileAsli)} <span style="color:#64748b;font-size:7.8pt;">(${this.esc(this.formatUkuranByte(r.ukuranByte))})</span>${r.catatan?.trim() ? `<br/><span style="color:#475569;font-size:8pt;">Catatan: ${this.esc(r.catatan)}</span>` : ''}</td>
+              </tr>
+            `)
+            .join('');
+
+    const raporSectionHtml = sertakanRapor
+      ? `
+        <section class="section">
+          <h2 class="section-title">F. Arsip Rapor Semester (PDF)</h2>
+          <table class="grid-table">
+            <thead>
+              <tr>
+                <th style="width: 17%;">Tahun Pelajaran</th>
+                <th style="width: 13%;">Kelas</th>
+                <th style="width: 12%;">Semester</th>
+                <th style="width: 18%;">Tanggal Rapor</th>
+                <th style="width: 40%;">Berkas PDF / Catatan</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${raporRows}
+            </tbody>
+          </table>
+          ${
+            lampirkanPdfRapor && s.raporDokumen.length > 0
+              ? `<div class="summary-line" style="margin-top:4px;font-size:8pt;color:#334155;"><em>Lampiran PDF rapor asli (${s.raporDokumen.length} berkas) digabungkan pada halaman setelah lembar ini.</em></div>`
+              : ''
+          }
+        </section>
+      `
+      : '';
 
     return `
       <article class="student-sheet">
@@ -449,6 +507,8 @@ export class CetakTemplateService {
           </table>
         </section>
 
+        ${raporSectionHtml}
+
         <section class="signature-section">
           <div class="signature-box">
             <div>${this.esc(tempatTtd)}, ${this.esc(tanggalCetakStr)}</div>
@@ -471,10 +531,14 @@ export class CetakTemplateService {
     logoDataUri: string | null;
     items: SiswaCetakItem[];
     sertakanFoto: boolean;
+    sertakanRapor?: boolean;
+    lampirkanPdfRapor?: boolean;
     tanggalCetak: Date;
     judulDokumen: string;
   }): { html: string; footerTemplate: string; tanggalCetakStr: string } {
     const tanggalCetakStr = formatTanggalIndonesia(params.tanggalCetak);
+    const sertakanRapor = params.sertakanRapor ?? true;
+    const lampirkanPdfRapor = params.lampirkanPdfRapor ?? false;
 
     const sheetsHtml = params.items
       .map((item) =>
@@ -483,6 +547,8 @@ export class CetakTemplateService {
           params.logoDataUri,
           item,
           params.sertakanFoto,
+          sertakanRapor,
+          lampirkanPdfRapor,
           tanggalCetakStr,
         ),
       )
