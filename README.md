@@ -2,7 +2,7 @@
 
 Aplikasi web berbasis satu satuan pendidikan untuk mengelola data induk peserta didik sesuai [PRD_Aplikasi_Buku_Induk_Siswa_Digital_v1.2.md](./PRD_Aplikasi_Buku_Induk_Siswa_Digital_v1.2.md).
 
-Status saat ini: **Tahap 1 — Fondasi** (struktur project, skema database 15 tabel, instalasi Admin awal, autentikasi cookie HttpOnly, penguncian login, guard peran, dan kerangka antarmuka).
+Status saat ini: **Tahap 2 — Data Master** (fondasi Tahap 1 ditambah pengelolaan Profil Sekolah + unggah logo, Tahun Pelajaran, Kelas/Rombel, dan Manajemen Pengguna Operator beserta penegakan peran di server & antarmuka).
 
 ## Prasyarat
 
@@ -146,5 +146,26 @@ Opsional: tambahkan flag `--wajib-ganti` agar Admin diminta mengganti kata sandi
 Agar seed awal tidak memakai nilai placeholder palsu (seperti `"-"`), dua penyesuaian kecil diterapkan pada skema database tanpa mengubah keputusan produk Bagian 3 maupun aturan Bagian 6:
 
 - `instalasi.dibuat_pada` bersifat nullable sampai Admin awal dibuat (`admin_awal_dibuat = true`).
-- Kolom wajib profil pada tabel `sekolah` (`nama`, `npsn`, `alamat`, `kabupaten_kota`, `provinsi`, `nama_kepala_sekolah`) bersifat nullable pada level database; kewajiban pengisian akan divalidasi di DTO `PUT /sekolah` (Tahap 2) dan validasi cetak PDF (Tahap 5).
+- Kolom wajib profil pada tabel `sekolah` (`nama`, `npsn`, `alamat`, `kabupaten_kota`, `provinsi`, `nama_kepala_sekolah`) bersifat nullable pada level database; kewajiban pengisian divalidasi di DTO `PUT /sekolah` (Tahap 2) dan helper `SekolahService.pastikanSiapCetak()` untuk validasi cetak PDF (Tahap 5).
 - Constraint `CHECK` dan partial unique index (`uq_tahun_berjalan`, `uq_siswa_nisn`, `uq_siswa_nik`, `uq_proses_naik_kelas_dikonfirmasi`) ditulis melalui raw SQL di berkas migrasi Prisma karena sintaks Prisma schema tidak mengekspresikannya secara native.
+
+## 7. Ringkasan Modul Tahap 2 (Data Master)
+
+- **Profil Sekolah** (`/profil-sekolah`, API `GET/PUT /api/v1/sekolah`, `GET/POST /api/v1/sekolah/logo`): Admin mengisi identitas sekolah & kepala sekolah serta mengunggah logo JPG/PNG maksimal 2 MB (nama berkas diganti UUID, validasi ekstensi, MIME, magic bytes, dan ukuran). Operator hanya dapat membaca.
+- **Tahun Pelajaran** (`/tahun-pelajaran`, API `GET/POST /api/v1/tahun-pelajaran`, `GET/PATCH /api/v1/tahun-pelajaran/:id`, `POST /api/v1/tahun-pelajaran/:id/status`): format `YYYY/YYYY`, hanya satu tahun berstatus `Berjalan` (`409` bila ganda), beberapa tahun boleh `Aktif-koreksi`, tahun `Ditutup` terkunci sampai dibuka kembali sebagai `Aktif-koreksi`, dan penutupan ditolak jika ada proses naik kelas berstatus `pratinjau`.
+- **Kelas / Rombel** (`/kelas`, API `GET/POST /api/v1/kelas`, `PATCH /api/v1/kelas/:id`, `POST /api/v1/kelas/:id/nonaktifkan`): unik per tahun pelajaran, filter mengikuti tahun yang dipilih (default tahun `Berjalan`), tidak ada hapus permanen, dan nonaktifkan hanya untuk kelas kosong.
+- **Manajemen Pengguna** (`/pengguna`, API `/api/v1/pengguna*` khusus Admin): tambah Operator, ubah nama, nonaktifkan/aktifkan, reset kata sandi Operator (menandai `wajib_ganti_password`), serta menolak penonaktifan akun Admin terakhir yang masih aktif. Operator yang mengakses halaman atau API pengguna mendapat penolakan akses (`403` / `/akses-ditolak`).
+
+### Data Dummy Development (Opsional)
+
+Untuk mengisi data contoh Data Master (profil sekolah, 4 tahun pelajaran dengan seluruh status, 14 rombel, 3 akun Operator, serta 5 rekaman siswa uji minimal pada kelas `7A` dan `8A` TP `2026/2027` guna menguji aturan kelas berisi siswa tidak dapat dinonaktifkan), jalankan setelah Admin awal dibuat:
+
+```bash
+cd backend
+npm run seed:dummy-tahap2
+```
+
+Skrip bersifat idempoten dan tidak mengubah akun Admin yang sudah ada. Akun Operator contoh yang dibuat:
+- `operator1` / `Operator123!` (aktif)
+- `operator2` / `Sementara123!` (aktif, berstatus wajib ganti kata sandi)
+- `operator_nonaktif` / `Operator123!` (nonaktif)

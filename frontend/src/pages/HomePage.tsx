@@ -1,28 +1,35 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { getSekolah } from '../api/sekolah.api';
+import { getTahunPelajaranList } from '../api/tahun-pelajaran.api';
 import { Alert } from '../components/Alert';
+import { Badge } from '../components/Badge';
 import { useAuth } from '../features/auth/auth.context';
+import { formatWaktuIndonesia } from '../utils/date';
 
 export function HomePage() {
   const { user } = useAuth();
+  const isAdmin = user?.peran === 'Admin';
 
-  const waktuAktivitas = user?.last_activity_at
-    ? new Intl.DateTimeFormat('id-ID', {
-        timeZone: 'Asia/Jakarta',
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      }).format(new Date(user.last_activity_at))
-    : '-';
+  const { data: sekolah } = useQuery({
+    queryKey: ['sekolah'],
+    queryFn: getSekolah,
+  });
+
+  const { data: tahunData } = useQuery({
+    queryKey: ['tahun-pelajaran'],
+    queryFn: getTahunPelajaranList,
+  });
+
+  const tahunBerjalan = tahunData?.items.find((t) => t.status === 'Berjalan') ?? null;
 
   return (
     <div className="space-y-6">
       <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
         <h1 className="text-xl font-bold text-slate-900">Selamat datang, {user?.nama}</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Fondasi Aplikasi Buku Induk Siswa Digital (Tahap 1) sudah aktif. Halaman ini adalah
-          beranda sementara sebelum modul operasional dibangun.
+          Modul Data Master (Tahap 2) sudah aktif. Halaman ini adalah ringkasan sementara sebelum
+          Dashboard angka operasional dibangun pada Tahap 4.
         </p>
 
         <dl className="mt-5 grid grid-cols-1 gap-4 border-t border-slate-200 pt-4 sm:grid-cols-3">
@@ -30,49 +37,93 @@ export function HomePage() {
             <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
               Nama Pengguna
             </dt>
-            <dd className="mt-1 text-sm font-semibold text-slate-900">{user?.username}</dd>
-          </div>
-          <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">Peran</dt>
-            <dd className="mt-1 text-sm font-semibold text-slate-900">{user?.peran}</dd>
+            <dd className="mt-1 text-sm font-semibold text-slate-900">
+              @{user?.username} ({user?.peran})
+            </dd>
           </div>
           <div>
             <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
-              Aktivitas Terakhir (WIB)
+              Sekolah &amp; Tahun Berjalan
             </dt>
-            <dd className="mt-1 text-sm font-semibold text-slate-900">{waktuAktivitas}</dd>
+            <dd className="mt-1 text-sm font-semibold text-slate-900">
+              {sekolah?.nama?.trim() ? sekolah.nama : 'Profil belum dilengkapi'}
+              <span className="ml-2">
+                {tahunBerjalan ? (
+                  <Badge variant="success">TP {tahunBerjalan.nama}</Badge>
+                ) : (
+                  <Badge variant="warning">Belum ada Tahun Berjalan</Badge>
+                )}
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
+              Aktivitas Terakhir
+            </dt>
+            <dd className="mt-1 text-sm font-semibold text-slate-900">
+              {formatWaktuIndonesia(user?.last_activity_at)}
+            </dd>
           </div>
         </dl>
       </section>
 
-      <Alert variant="info">
-        <strong>Tahap selanjutnya:</strong> Modul Data Master (profil sekolah, tahun pelajaran,
-        kelas/rombel, dan pengguna) akan dibangun pada Tahap 2. Sesi akan berakhir otomatis setelah
-        8 jam tidak aktif.
-      </Alert>
-
-      <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-base font-semibold text-slate-900">Tindakan Tersedia Saat Ini</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Anda dapat memperbarui kata sandi akun melalui menu{' '}
-          <Link to="/ganti-password" className="font-medium text-slate-900 underline">
+      {isAdmin ? (
+        <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+          <h2 className="text-base font-semibold text-slate-900">Pengaturan Data Master (Admin)</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Lengkapi empat data master berikut sebelum pengelolaan data siswa dimulai pada Tahap 3:
+          </p>
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Link
+              to="/profil-sekolah"
+              className="rounded-md border border-slate-200 p-4 transition-colors hover:border-slate-400 hover:bg-slate-50"
+            >
+              <p className="text-sm font-semibold text-slate-900">Profil Sekolah</p>
+              <p className="mt-1 text-xs text-slate-600">
+                Identitas sekolah, kepala sekolah, dan logo untuk cetakan Buku Induk.
+              </p>
+            </Link>
+            <Link
+              to="/tahun-pelajaran"
+              className="rounded-md border border-slate-200 p-4 transition-colors hover:border-slate-400 hover:bg-slate-50"
+            >
+              <p className="text-sm font-semibold text-slate-900">Tahun Pelajaran</p>
+              <p className="mt-1 text-xs text-slate-600">
+                Tetapkan satu tahun Berjalan serta kelola status Persiapan, Aktif-koreksi, dan
+                Ditutup.
+              </p>
+            </Link>
+            <Link
+              to="/kelas"
+              className="rounded-md border border-slate-200 p-4 transition-colors hover:border-slate-400 hover:bg-slate-50"
+            >
+              <p className="text-sm font-semibold text-slate-900">Kelas / Rombel</p>
+              <p className="mt-1 text-xs text-slate-600">
+                Buat dan kelola rombongan belajar per tahun pelajaran.
+              </p>
+            </Link>
+            <Link
+              to="/pengguna"
+              className="rounded-md border border-slate-200 p-4 transition-colors hover:border-slate-400 hover:bg-slate-50"
+            >
+              <p className="text-sm font-semibold text-slate-900">Manajemen Pengguna</p>
+              <p className="mt-1 text-xs text-slate-600">
+                Tambahkan akun Operator, aktif/nonaktifkan akun, dan reset kata sandi.
+              </p>
+            </Link>
+          </div>
+        </section>
+      ) : (
+        <Alert variant="info">
+          Anda masuk sebagai <strong>Operator</strong>. Pengelolaan profil sekolah, tahun pelajaran,
+          kelas/rombel, dan pengguna hanya dapat dilakukan oleh Admin. Modul pengelolaan data siswa
+          akan tersedia pada Tahap 3. Anda tetap dapat memperbarui kata sandi melalui menu{' '}
+          <Link to="/ganti-password" className="font-semibold underline">
             Ganti Kata Sandi
           </Link>
           .
-        </p>
-        {user?.peran === 'Admin' ? (
-          <p className="mt-3 text-sm text-slate-700">
-            Sebagai <strong>Admin</strong>, pada tahap berikutnya Anda akan mendapat akses penuh ke
-            profil sekolah, tahun pelajaran, kelas/rombel, naik kelas massal, manajemen pengguna,
-            ekspor cadangan, dan log aktivitas.
-          </p>
-        ) : (
-          <p className="mt-3 text-sm text-slate-700">
-            Sebagai <strong>Operator</strong>, pada tahap berikutnya Anda akan mendapat akses ke
-            pengelolaan data siswa aktif, unggah foto, mutasi, impor Dapodik, dan cetak Buku Induk.
-          </p>
-        )}
-      </section>
+        </Alert>
+      )}
     </div>
   );
 }

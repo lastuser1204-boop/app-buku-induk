@@ -1,4 +1,6 @@
+import { useQuery } from '@tanstack/react-query';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { getSekolah } from '../api/sekolah.api';
 import { Button } from '../components/Button';
 import { useAuth } from '../features/auth/auth.context';
 
@@ -6,27 +8,38 @@ export function AppLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
+  const { data: sekolah } = useQuery({
+    queryKey: ['sekolah'],
+    queryFn: getSekolah,
+    enabled: Boolean(user && !user.wajib_ganti_password),
+    staleTime: 60_000,
+  });
+
   const handleLogout = async () => {
     await logout();
     navigate('/login', { replace: true });
   };
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `block rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+    `block whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors ${
       isActive
         ? 'bg-slate-900 text-white'
         : 'text-slate-700 hover:bg-slate-200 hover:text-slate-900'
     }`;
 
+  const isAdmin = user?.peran === 'Admin';
+
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 md:flex-row">
       <aside className="w-full border-b border-slate-200 bg-white md:min-h-screen md:w-64 md:shrink-0 md:border-b-0 md:border-r">
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-4 md:block">
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-600">
               Buku Induk Digital
             </p>
-            <p className="text-sm font-bold text-slate-900">Satuan Pendidikan</p>
+            <p className="truncate text-sm font-bold text-slate-900">
+              {sekolah?.nama?.trim() ? sekolah.nama : 'Satuan Pendidikan'}
+            </p>
           </div>
           {user && (
             <span className="inline-flex rounded border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-800 md:mt-2">
@@ -39,6 +52,30 @@ export function AppLayout() {
           <NavLink to="/" end className={navLinkClass}>
             Beranda
           </NavLink>
+
+          {isAdmin && (
+            <>
+              <p className="hidden px-3 pt-3 text-xs font-semibold uppercase tracking-wider text-slate-500 md:block">
+                Data Master
+              </p>
+              <NavLink to="/profil-sekolah" className={navLinkClass}>
+                Profil Sekolah
+              </NavLink>
+              <NavLink to="/tahun-pelajaran" className={navLinkClass}>
+                Tahun Pelajaran
+              </NavLink>
+              <NavLink to="/kelas" className={navLinkClass}>
+                Kelas / Rombel
+              </NavLink>
+              <NavLink to="/pengguna" className={navLinkClass}>
+                Pengguna
+              </NavLink>
+            </>
+          )}
+
+          <p className="hidden px-3 pt-3 text-xs font-semibold uppercase tracking-wider text-slate-500 md:block">
+            Akun
+          </p>
           <NavLink to="/ganti-password" className={navLinkClass}>
             Ganti Kata Sandi
           </NavLink>
@@ -46,8 +83,8 @@ export function AppLayout() {
 
         <div className="hidden border-t border-slate-200 p-4 md:block">
           <p className="text-xs leading-relaxed text-slate-600">
-            Tahap 1 — Fondasi. Menu modul Data Master, Data Siswa, Impor, dan Keluaran akan
-            diaktifkan pada tahap berikutnya.
+            Tahap 2 — Data Master aktif. Modul Data Siswa, Impor Dapodik, dan Cetak PDF akan
+            dibangun pada tahap berikutnya.
           </p>
         </div>
       </aside>
@@ -65,7 +102,7 @@ export function AppLayout() {
           </Button>
         </header>
 
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
           <Outlet />
         </main>
       </div>

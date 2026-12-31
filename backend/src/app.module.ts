@@ -7,8 +7,12 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { validateEnv } from './config/env.validation';
 import { AuthModule } from './modules/auth/auth.module';
+import { KelasModule } from './modules/kelas/kelas.module';
 import { LogAktivitasModule } from './modules/log-aktivitas/log-aktivitas.module';
+import { PenggunaModule } from './modules/pengguna/pengguna.module';
+import { SekolahModule } from './modules/sekolah/sekolah.module';
 import { SetupModule } from './modules/setup/setup.module';
+import { TahunPelajaranModule } from './modules/tahun-pelajaran/tahun-pelajaran.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
@@ -27,6 +31,10 @@ import { PrismaModule } from './prisma/prisma.module';
     LogAktivitasModule,
     SetupModule,
     AuthModule,
+    SekolahModule,
+    TahunPelajaranModule,
+    KelasModule,
+    PenggunaModule,
   ],
   providers: [
     {
