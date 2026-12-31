@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { extractApiErrorMessage } from '../api/client';
+import { postCetakSiswaPdf } from '../api/cetak.api';
+import { extractApiErrorMessage, extractApiErrorMessageAsync } from '../api/client';
 import { getSiswaDetail } from '../api/siswa.api';
 import { Alert } from '../components/Alert';
 import { Badge } from '../components/Badge';
@@ -46,6 +47,9 @@ export function SiswaDetailPage() {
 
   const navNotice = (location.state as { notice?: string } | null)?.notice ?? null;
   const [notice, setNotice] = useState<string | null>(navNotice);
+  const [cetakError, setCetakError] = useState<string | null>(null);
+  const [sertakanFotoCetak, setSertakanFotoCetak] = useState(true);
+  const [printingPdf, setPrintingPdf] = useState(false);
   const [showArsipModal, setShowArsipModal] = useState(false);
 
   const {
@@ -90,6 +94,24 @@ export function SiswaDetailPage() {
     ? `${detail.foto_url}?v=${encodeURIComponent(detail.updated_at)}`
     : null;
 
+  const handleCetakPdf = async () => {
+    setCetakError(null);
+    setNotice(null);
+    setPrintingPdf(true);
+    try {
+      const hasil = await postCetakSiswaPdf(detail.id, sertakanFotoCetak, detail.nis);
+      const durasiInfo =
+        hasil.durasiMs !== null ? ` (${(hasil.durasiMs / 1000).toFixed(2)} detik)` : '';
+      setNotice(`PDF Buku Induk berhasil diunduh: ${hasil.filename}${durasiInfo}.`);
+    } catch (err) {
+      setCetakError(
+        await extractApiErrorMessageAsync(err, 'Gagal mencetak PDF Buku Induk siswa.'),
+      );
+    } finally {
+      setPrintingPdf(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header & Aksi */}
@@ -131,6 +153,18 @@ export function SiswaDetailPage() {
           <Link to="/siswa">
             <Button variant="secondary">Kembali</Button>
           </Link>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700">
+            <input
+              type="checkbox"
+              checked={sertakanFotoCetak}
+              onChange={(e) => setSertakanFotoCetak(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
+            />
+            Foto di PDF
+          </label>
+          <Button variant="secondary" disabled={printingPdf} onClick={handleCetakPdf}>
+            {printingPdf ? 'Mencetak PDF...' : 'Cetak Buku Induk (PDF)'}
+          </Button>
           {detail.dapat_diubah && (
             <>
               <Link to={`/siswa/${detail.id}/ubah`}>
@@ -156,6 +190,7 @@ export function SiswaDetailPage() {
         </div>
       </div>
 
+      {cetakError && <Alert variant="error">{cetakError}</Alert>}
       {notice && <Alert variant="success">{notice}</Alert>}
 
       {detail.diarsipkan && (

@@ -2,12 +2,15 @@
 
 Aplikasi web berbasis satu satuan pendidikan untuk mengelola data induk peserta didik sesuai [PRD_Aplikasi_Buku_Induk_Siswa_Digital_v1.2.md](./PRD_Aplikasi_Buku_Induk_Siswa_Digital_v1.2.md).
 
-Status saat ini: **Tahap 4 — Operasional** (fondasi Tahap 1, Data Master Tahap 2, Data Siswa Tahap 3, serta Dashboard tahun Berjalan, Impor Dapodik `.xlsx`/`.csv` dengan pratinjau wajib & log unduhan, dan Naik Kelas massal khusus Admin).
+Status saat ini: **Versi Awal Lengkap (Tahap 1 s.d. Tahap 5)** — fondasi & autentikasi (Tahap 1), Data Master (Tahap 2), Data Siswa (Tahap 3), Dashboard, Impor Dapodik `.xlsx`/`.csv`, dan Naik Kelas massal (Tahap 4), serta Cetak Buku Induk PDF (`puppeteer`), Ekspor Cadangan penuh `.xlsx`/`.csv`, Log Aktivitas hanya-baca, dan skrip uji penerimaan A1–A12 (Tahap 5).
+
+> Catatan: desain visual final masih menyusul; versi ini memakai antarmuka fungsional Bahasa Indonesia sesuai PRD v1.2.
 
 ## Prasyarat
 
 - **Node.js 20 LTS** (catatan: development mesin lokal saat ini memakai Node.js `v26.13.0`; pastikan paket native `bcrypt` terpasang tanpa error atau gunakan Node.js 20 LTS bila diperlukan).
 - **PostgreSQL 16** (atau **PostgreSQL 17** lokal yang kompatibel; dapat juga memakai Docker melalui `docker-compose.yml`).
+- **Chromium / Google Chrome** untuk fitur cetak Buku Induk PDF (`puppeteer`). Secara default `npm install` di `backend/` mengunduh Chromium bawaan Puppeteer, atau Anda dapat mengarahkan ke Chrome/Chromium sistem melalui variabel `PUPPETEER_EXECUTABLE_PATH`.
 - **npm**.
 
 ## Struktur Project
@@ -73,6 +76,23 @@ Database akan berjalan di `localhost:5432` dengan nama `buku_induk_dev` dan user
    - `COOKIE_SECURE` — `false` untuk HTTP lokal development, wajib `true` pada HTTPS production
    - `PORT` — default `3000`
    - `TZ` — `Asia/Jakarta`
+   - `PUPPETEER_EXECUTABLE_PATH` — *(opsional)* path executable Chrome/Chromium sistem bila tidak memakai Chromium bawaan Puppeteer (contoh Windows: `C:\Program Files\Google\Chrome\Application\chrome.exe`, Linux: `/usr/bin/chromium`).
+
+### Kebutuhan Chromium untuk Cetak PDF (`puppeteer`)
+
+1. Pada instalasi standar (`cd backend && npm install`), Puppeteer mengunduh Chromium secara otomatis ke cache pengguna (`~/.cache/puppeteer` atau `%USERPROFILE%\.cache\puppeteer`).
+2. Jika instalasi di server terbatas jaringan atau ingin memakai browser sistem yang sudah terpasang, isi `PUPPETEER_EXECUTABLE_PATH` pada `backend/.env`. Backend juga otomatis memeriksa lokasi default Chrome/Edge (Windows) dan Chromium/Chrome (Linux) bila Chromium bawaan Puppeteer tidak ditemukan.
+3. Pada server Linux (Ubuntu/Debian), bila Chromium gagal dijalankan karena library sistem kurang, pasang dependensi umum berikut:
+
+   ```bash
+   sudo apt-get update && sudo apt-get install -y \
+     ca-certificates fonts-liberation libasound2t64 libatk-bridge2.0-0 \
+     libatk1.0-0 libcairo2 libcups2 libdbus-1-3 libexpat1 libfontconfig1 \
+     libgbm1 libglib2.0-0 libgtk-3-0 libnspr4 libnss3 libpango-1.0-0 \
+     libpangocairo-1.0-0 libstdc++6 libx11-6 libx11-xcb1 libxcb1 libxcomposite1 \
+     libxcursor1 libxdamage1 libxext6 libxfixes3 libxi6 libxrandr2 libxrender1 \
+     libxss1 libxtst6 xdg-utils
+   ```
 
 3. Generate Prisma Client, jalankan migrasi, dan isi seed awal:
 
@@ -213,3 +233,40 @@ Cara uji singkat:
 3. Unggah `daftar-pd-dummy-50-valid.xlsx` (mode `Insert`), tinjau pratinjau, jalankan impor, lalu unduh log.
 4. Unggah ulang file yang sama pada mode `Insert` -> seluruh baris eksisting dilewati tanpa menggandakan siswa.
 5. Unggah `daftar-pd-dummy-dengan-error.xlsx`, klik **Jadikan Header** pada baris `#3`, lihat pratinjau -> verifikasi baris tanpa nama dan seluruh baris invalid ditolak dan muncul di log gagal.
+
+## 10. Ringkasan Modul Tahap 5 (Keluaran & Penerimaan)
+
+- **Cetak Buku Induk PDF** (`/cetak`, API `POST /api/v1/cetak/siswa/:id`, `POST /api/v1/cetak/batch/pratinjau`, `POST /api/v1/cetak/batch`, lib `puppeteer`):
+  - Operator dan Admin dapat mencetak per siswa (dari halaman `/cetak` maupun tombol langsung di `/siswa/:id`) atau batch mengikuti filter aktif (dari `/cetak` maupun tombol **Cetak Batch Filter Ini** di `/siswa`).
+  - Ditolak dengan pesan jelas (`400`) jika **nama sekolah** atau **nama kepala sekolah** di Profil Sekolah masih kosong.
+  - Opsi `sertakan_foto` default `true`; menampilkan pasfoto jika ada atau kotak pasfoto kosong jika belum tersedia.
+  - Cetak batch menampilkan **jumlah siswa sebelum unduh**, mendukung urutan **NIS** atau **Nama**, digabung ke **satu file PDF** dengan **nomor halaman berlanjut** pada kaki halaman bersama tanggal cetak format Indonesia dan nama kepala sekolah.
+  - Siswa berstatus `Pindah`, `Lulus`, `Keluar`, maupun `Arsip` tetap dapat dicetak. Nilai/rapor tidak dicetak.
+- **Ekspor & Cadangan Penuh** (`/ekspor`, API `GET /api/v1/ekspor/ringkasan`, `POST /api/v1/ekspor`, khusus Admin):
+  - Mengekspor seluruh siswa **termasuk arsip**, orang tua/wali, riwayat kelas, riwayat peristiwa, kelas, dan tahun pelajaran ke **Excel (`.xlsx`, 6 lembar kerja)** atau **CSV (`.csv`, UTF-8 BOM)**.
+  - NIS, NISN, NIK, No. KK, dan nomor HP ditulis sebagai **teks** (`numFmt: '@'` di Excel).
+  - Setiap ekspor dicatat ke `log_aktivitas`. Operator ditolak server (`403`).
+- **Log Aktivitas** (`/log-aktivitas`, API `GET /api/v1/log-aktivitas`, khusus Admin):
+  - Tabel audit hanya baca (tidak ada endpoint atau tombol ubah/hapus) dengan filter rentang tanggal, jenis aksi, pengguna (termasuk *Tidak dikenal / Sistem*), dan pencarian ringkasan.
+  - Mencatat login berhasil/gagal, tambah/ubah siswa, arsip, mutasi, impor, naik kelas, ekspor, ubah pengguna, dan ubah profil sekolah.
+
+## 11. Lokasi Penyimpanan Berkas (`backend/storage/`)
+
+Folder `backend/storage/` diabaikan oleh Git dan harus ikut dicadangkan bersama dump PostgreSQL:
+
+- `storage/foto/` — pasfoto siswa (nama file UUID)
+- `storage/logo/` — logo sekolah (nama file UUID)
+- `storage/impor/` — file unggahan Daftar PD & berkas log impor `.xlsx`
+- `storage/ekspor/` — arsip hasil ekspor cadangan `.xlsx` / `.csv`
+- `storage/cetak/` — salinan PDF Buku Induk satuan dan batch yang dihasilkan
+
+## 12. Menjalankan Uji Penerimaan A1–A12
+
+Skrip uji penerimaan menjalankan seluruh alur nyata A1 sampai A12 (termasuk cetak PDF 1 siswa, cetak batch > 40 siswa, ekspor `.xlsx`/`.csv`, otorisasi `403`, log aktivitas, dan performa daftar 1.000 siswa) di atas **skema PostgreSQL terisolasi (`uji_tahap5`)** tanpa menyentuh data pada skema `public`:
+
+```bash
+cd backend
+npm run uji:tahap5
+```
+
+Setelah selesai, skema `uji_tahap5` otomatis dihapus kembali.

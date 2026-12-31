@@ -1,10 +1,13 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from '../layouts/AppLayout';
 import { AksesDitolakPage } from '../pages/AksesDitolakPage';
+import { CetakBukuIndukPage } from '../pages/CetakBukuIndukPage';
 import { DashboardPage } from '../pages/DashboardPage';
+import { EksporCadanganPage } from '../pages/EksporCadanganPage';
 import { GantiPasswordPage } from '../pages/GantiPasswordPage';
 import { ImporDapodikPage } from '../pages/ImporDapodikPage';
 import { KelasPage } from '../pages/KelasPage';
+import { LogAktivitasPage } from '../pages/LogAktivitasPage';
 import { LoginPage } from '../pages/LoginPage';
 import { NaikKelasPage } from '../pages/NaikKelasPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
@@ -74,6 +77,7 @@ export function AppRouter() {
               <Route path="/siswa/:id/mutasi" element={<SiswaMutasiPage />} />
 
               <Route path="/impor" element={<ImporDapodikPage />} />
+              <Route path="/cetak" element={<CetakBukuIndukPage />} />
 
               <Route element={<RoleRoute roles={['Admin']} />}>
                 <Route path="/naik-kelas" element={<NaikKelasPage />} />
@@ -81,6 +85,8 @@ export function AppRouter() {
                 <Route path="/tahun-pelajaran" element={<TahunPelajaranPage />} />
                 <Route path="/kelas" element={<KelasPage />} />
                 <Route path="/pengguna" element={<PenggunaPage />} />
+                <Route path="/ekspor" element={<EksporCadanganPage />} />
+                <Route path="/log-aktivitas" element={<LogAktivitasPage />} />
               </Route>
 
               <Route path="/akses-ditolak" element={<AksesDitolakPage />} />

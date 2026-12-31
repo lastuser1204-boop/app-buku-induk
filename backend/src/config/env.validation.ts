@@ -9,6 +9,7 @@ export interface EnvConfig {
   FRONTEND_ORIGIN: string;
   TZ: string;
   STORAGE_PATH: string;
+  PUPPETEER_EXECUTABLE_PATH?: string;
 }
 
 export function validateEnv(config: Record<string, unknown>): EnvConfig {
@@ -39,6 +40,8 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     throw new Error('PORT harus berupa bilangan bulat positif.');
   }
 
+  const puppeteerExecutablePath = String(config.PUPPETEER_EXECUTABLE_PATH ?? '').trim();
+
   return {
     DATABASE_URL: databaseUrl,
     JWT_SECRET: jwtSecret,
@@ -51,5 +54,6 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     FRONTEND_ORIGIN: String(config.FRONTEND_ORIGIN ?? 'http://localhost:5173').trim(),
     TZ: String(config.TZ ?? 'Asia/Jakarta').trim(),
     STORAGE_PATH: String(config.STORAGE_PATH ?? './storage').trim(),
+    PUPPETEER_EXECUTABLE_PATH: puppeteerExecutablePath || undefined,
   };
 }

@@ -62,6 +62,9 @@ export function AppLayout() {
           <NavLink to="/impor" className={navLinkClass}>
             Impor Dapodik
           </NavLink>
+          <NavLink to="/cetak" className={navLinkClass}>
+            Cetak Buku Induk
+          </NavLink>
 
           {isAdmin && (
             <>
@@ -83,6 +86,15 @@ export function AppLayout() {
               <NavLink to="/pengguna" className={navLinkClass}>
                 Pengguna
               </NavLink>
+              <p className="hidden px-3 pt-3 text-xs font-semibold uppercase tracking-wider text-slate-500 md:block">
+                Arsip &amp; Audit
+              </p>
+              <NavLink to="/ekspor" className={navLinkClass}>
+                Ekspor Cadangan
+              </NavLink>
+              <NavLink to="/log-aktivitas" className={navLinkClass}>
+                Log Aktivitas
+              </NavLink>
             </>
           )}
 
@@ -96,8 +108,8 @@ export function AppLayout() {
 
         <div className="hidden border-t border-slate-200 p-4 md:block">
           <p className="text-xs leading-relaxed text-slate-600">
-            Tahap 4 — Operasional aktif (Dashboard, Impor Dapodik, Naik Kelas). Cetak PDF, Ekspor
-            cadangan, dan Log Aktivitas akan dibangun pada Tahap 5.
+            Versi awal fungsional lengkap (Tahap 1–5): Fondasi, Data Master, Data Siswa,
+            Operasional, Cetak PDF, Ekspor Cadangan, dan Log Aktivitas.
           </p>
         </div>
       </aside>

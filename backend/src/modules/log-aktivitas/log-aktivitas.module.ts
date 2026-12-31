@@ -1,10 +1,10 @@
 import { Global, Module } from '@nestjs/common';
+import { LogAktivitasController } from './log-aktivitas.controller';
 import { LogAktivitasService } from './log-aktivitas.service';
 
-// Pada Tahap 1 hanya menyediakan service internal untuk mencatat log auth & setup.
-// Endpoint GET /api/v1/log-aktivitas baru ditambahkan pada Tahap 5.
 @Global()
 @Module({
+  controllers: [LogAktivitasController],
   providers: [LogAktivitasService],
   exports: [LogAktivitasService],
 })

@@ -7,7 +7,9 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { validateEnv } from './config/env.validation';
 import { AuthModule } from './modules/auth/auth.module';
+import { CetakModule } from './modules/cetak/cetak.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
+import { EksporModule } from './modules/ekspor/ekspor.module';
 import { ImporModule } from './modules/impor/impor.module';
 import { KelasModule } from './modules/kelas/kelas.module';
 import { LogAktivitasModule } from './modules/log-aktivitas/log-aktivitas.module';
@@ -43,6 +45,8 @@ import { PrismaModule } from './prisma/prisma.module';
     DashboardModule,
     ImporModule,
     NaikKelasModule,
+    CetakModule,
+    EksporModule,
   ],
   providers: [
     {

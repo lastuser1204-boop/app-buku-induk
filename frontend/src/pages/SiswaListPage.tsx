@@ -154,6 +154,14 @@ export function SiswaListPage() {
   const selectClass =
     'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200';
 
+  const cetakBatchHref = useMemo(() => {
+    const p = new URLSearchParams(searchParams);
+    p.delete('page');
+    p.delete('page_size');
+    const qs = p.toString();
+    return qs ? `/cetak?${qs}` : '/cetak';
+  }, [searchParams]);
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -164,9 +172,14 @@ export function SiswaListPage() {
             <strong>Aktif</strong> pada tahun pelajaran <strong>Berjalan</strong>.
           </p>
         </div>
-        <Link to="/siswa/tambah">
-          <Button>+ Tambah Siswa</Button>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to={cetakBatchHref}>
+            <Button variant="secondary">Cetak Batch Filter Ini</Button>
+          </Link>
+          <Link to="/siswa/tambah">
+            <Button>+ Tambah Siswa</Button>
+          </Link>
+        </div>
       </div>
 
       {feedback && <Alert variant="success">{feedback}</Alert>}

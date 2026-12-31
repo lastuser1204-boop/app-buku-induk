@@ -82,6 +82,27 @@ const LIST_INCLUDE = {
 
 type SiswaListRecord = Prisma.SiswaGetPayload<{ include: typeof LIST_INCLUDE }>;
 
+export interface SiswaFilterInput {
+  q?: string;
+  tahun_pelajaran_id?: string;
+  kelas_id?: string;
+  status?: ListSiswaQueryDto['status'];
+  jenis_kelamin?: ListSiswaQueryDto['jenis_kelamin'];
+  kelengkapan?: ListSiswaQueryDto['kelengkapan'];
+  arsip?: ListSiswaQueryDto['arsip'];
+  siswa_baru?: ListSiswaQueryDto['siswa_baru'];
+  field_kurang?: ListSiswaQueryDto['field_kurang'];
+}
+
+export interface ResolvedSiswaFilter {
+  where: Prisma.SiswaWhereInput;
+  effectiveTahunId: string | null;
+  effectiveTahunNama: string | null;
+  effectiveStatus: string | null;
+  arsipMode: 'false' | 'true' | 'semua';
+  emptyBecauseNoTahunBerjalan: boolean;
+}
+
 @Injectable()
 export class SiswaService {
   constructor(
@@ -307,9 +328,7 @@ export class SiswaService {
     return { OR: orClauses };
   }
 
-  async list(user: AuthUser, query: ListSiswaQueryDto) {
-    const page = query.page ?? 1;
-    const pageSize = query.page_size ?? 25;
+  async resolveFilterWhere(query: SiswaFilterInput): Promise<ResolvedSiswaFilter> {
     const arsipMode = query.arsip ?? 'false';
 
     if (query.tahun_pelajaran_id && query.tahun_pelajaran_id !== 'semua') {
@@ -366,19 +385,12 @@ export class SiswaService {
     // Jika mode default daftar aktif tahun Berjalan namun belum ada tahun Berjalan, kembalikan kosong rapi.
     if (useDefaultTahunBerjalan && !effectiveTahunId) {
       return {
-        items: [],
-        meta: {
-          page,
-          page_size: pageSize,
-          total: 0,
-          total_pages: 0,
-        },
-        filter_aktif: {
-          tahun_pelajaran_id: null,
-          tahun_pelajaran_nama: null,
-          status: effectiveStatus ?? 'semua',
-          arsip: arsipMode,
-        },
+        where: {},
+        effectiveTahunId: null,
+        effectiveTahunNama: null,
+        effectiveStatus,
+        arsipMode,
+        emptyBecauseNoTahunBerjalan: true,
       };
     }
 
@@ -488,6 +500,47 @@ export class SiswaService {
 
     const where: Prisma.SiswaWhereInput =
       andConditions.length > 0 ? { AND: andConditions } : {};
+
+    return {
+      where,
+      effectiveTahunId,
+      effectiveTahunNama,
+      effectiveStatus,
+      arsipMode,
+      emptyBecauseNoTahunBerjalan: false,
+    };
+  }
+
+  async list(user: AuthUser, query: ListSiswaQueryDto) {
+    const page = query.page ?? 1;
+    const pageSize = query.page_size ?? 25;
+
+    const {
+      where,
+      effectiveTahunId,
+      effectiveTahunNama,
+      effectiveStatus,
+      arsipMode,
+      emptyBecauseNoTahunBerjalan,
+    } = await this.resolveFilterWhere(query);
+
+    if (emptyBecauseNoTahunBerjalan) {
+      return {
+        items: [],
+        meta: {
+          page,
+          page_size: pageSize,
+          total: 0,
+          total_pages: 0,
+        },
+        filter_aktif: {
+          tahun_pelajaran_id: null,
+          tahun_pelajaran_nama: null,
+          status: effectiveStatus ?? 'semua',
+          arsip: arsipMode,
+        },
+      };
+    }
 
     const [total, records] = await this.prisma.$transaction([
       this.prisma.siswa.count({ where }),
