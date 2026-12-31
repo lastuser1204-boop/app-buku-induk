@@ -3,13 +3,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
-import * as fs from 'fs/promises';
 import * as path from 'path';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SekolahService } from '../sekolah/sekolah.service';
 import { SiswaService } from '../siswa/siswa.service';
+import { StorageService } from '../storage/storage.service';
 import { CetakPdfRendererService } from './cetak-pdf-renderer.service';
 import {
   CETAK_SISWA_INCLUDE,
@@ -29,32 +28,19 @@ export interface HasilPdfCetak {
 export class CetakService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
+    private readonly storage: StorageService,
     private readonly sekolahService: SekolahService,
     private readonly siswaService: SiswaService,
     private readonly templateService: CetakTemplateService,
     private readonly pdfRenderer: CetakPdfRendererService,
   ) {}
 
-  private getStorageBaseDir(): string {
-    return path.resolve(this.config.get<string>('STORAGE_PATH', './storage'));
-  }
-
-  private getCetakDir(): string {
-    return path.join(this.getStorageBaseDir(), 'cetak');
-  }
-
   private async readImageAsDataUri(relativePath: string | null | undefined, folder: 'logo' | 'foto'): Promise<string | null> {
     if (!relativePath?.trim()) return null;
-    const baseDir = path.join(this.getStorageBaseDir(), folder);
-    const safeName = path.basename(relativePath);
-    const fullPath = path.resolve(baseDir, safeName);
-    if (!fullPath.startsWith(baseDir)) {
-      return null;
-    }
-
+    const safeName = path.posix.basename(relativePath.replace(/\\/g, '/'));
     try {
-      const buffer = await fs.readFile(fullPath);
+      const key = this.storage.normalizeKey(`${folder}/${safeName}`);
+      const buffer = await this.storage.get(key);
       const ext = path.extname(safeName).toLowerCase();
       const mime = ext === '.png' ? 'image/png' : 'image/jpeg';
       return `data:${mime};base64,${buffer.toString('base64')}`;
@@ -78,10 +64,8 @@ export class CetakService {
   }
 
   private async savePdfToStorage(prefix: 'siswa' | 'batch', buffer: Buffer): Promise<void> {
-    const cetakDir = this.getCetakDir();
-    await fs.mkdir(cetakDir, { recursive: true });
-    const filePath = path.join(cetakDir, `${prefix}-${randomUUID()}.pdf`);
-    await fs.writeFile(filePath, buffer);
+    const key = `cetak/${prefix}-${randomUUID()}.pdf`;
+    await this.storage.put(key, buffer, { contentType: 'application/pdf' });
   }
 
   async cetakSatuSiswa(id: string, sertakanFoto = true): Promise<HasilPdfCetak> {

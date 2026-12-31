@@ -5,15 +5,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
-import * as fs from 'fs/promises';
 import * as path from 'path';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { formatTanggalIndonesia } from '../../common/utils/date.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LogAktivitasService } from '../log-aktivitas/log-aktivitas.service';
+import { StorageService } from '../storage/storage.service';
 import {
   buildFieldKurangWhere,
   resolveRentangTahunPelajaran,
@@ -107,13 +106,13 @@ export interface ResolvedSiswaFilter {
 export class SiswaService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
+    private readonly storage: StorageService,
     private readonly logAktivitas: LogAktivitasService,
   ) {}
 
-  private getFotoStorageDir(): string {
-    const baseStorage = this.config.get<string>('STORAGE_PATH', './storage');
-    return path.resolve(baseStorage, 'foto');
+  private resolveFotoKey(fotoPath: string): string {
+    const safeFileName = path.posix.basename(fotoPath.replace(/\\/g, '/'));
+    return this.storage.normalizeKey(`foto/${safeFileName}`);
   }
 
   private assertUuid(value: string, label: string): void {
@@ -1417,14 +1416,11 @@ export class SiswaService {
     }
 
     const finalExt = detected === 'png' ? '.png' : '.jpg';
+    const contentType = detected === 'png' ? 'image/png' : 'image/jpeg';
     const uuidFileName = `${randomUUID()}${finalExt}`;
-    const fotoDir = this.getFotoStorageDir();
-    await fs.mkdir(fotoDir, { recursive: true });
-
-    const targetPath = path.join(fotoDir, uuidFileName);
-    await fs.writeFile(targetPath, file.buffer);
-
     const relativeFotoPath = `foto/${uuidFileName}`;
+
+    await this.storage.put(relativeFotoPath, file.buffer, { contentType });
 
     try {
       await this.prisma.$transaction(async (tx) => {
@@ -1449,14 +1445,12 @@ export class SiswaService {
       });
 
       if (existing.fotoPath && existing.fotoPath !== relativeFotoPath) {
-        const oldName = path.basename(existing.fotoPath);
-        const oldPath = path.join(fotoDir, oldName);
-        await fs.unlink(oldPath).catch(() => undefined);
+        await this.storage.remove(this.resolveFotoKey(existing.fotoPath));
       }
 
       return this.findById(user, existing.id);
     } catch (err) {
-      await fs.unlink(targetPath).catch(() => undefined);
+      await this.storage.remove(relativeFotoPath);
       throw err;
     }
   }
@@ -1475,22 +1469,19 @@ export class SiswaService {
       throw new NotFoundException('Foto siswa belum diunggah.');
     }
 
-    const fotoDir = this.getFotoStorageDir();
-    const safeFileName = path.basename(siswa.fotoPath);
-    const fullPath = path.resolve(fotoDir, safeFileName);
-    if (!fullPath.startsWith(fotoDir)) {
-      throw new NotFoundException('Berkas foto tidak ditemukan.');
-    }
-
+    const key = this.resolveFotoKey(siswa.fotoPath);
     try {
-      const buffer = await fs.readFile(fullPath);
-      const ext = path.extname(safeFileName).toLowerCase();
+      const buffer = await this.storage.get(key);
+      const ext = path.extname(key).toLowerCase();
       const contentType = ext === '.png' ? 'image/png' : 'image/jpeg';
       return { buffer, contentType };
-    } catch {
-      throw new NotFoundException(
-        'Berkas foto siswa tidak ditemukan di penyimpanan server.',
-      );
+    } catch (err) {
+      if (err instanceof NotFoundException) {
+        throw new NotFoundException(
+          'Berkas foto siswa tidak ditemukan di penyimpanan server.',
+        );
+      }
+      throw err;
     }
   }
 

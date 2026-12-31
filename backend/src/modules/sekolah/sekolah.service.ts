@@ -3,14 +3,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Sekolah } from '@prisma/client';
 import { randomUUID } from 'crypto';
-import * as fs from 'fs/promises';
 import * as path from 'path';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LogAktivitasService } from '../log-aktivitas/log-aktivitas.service';
+import { StorageService } from '../storage/storage.service';
 import { UpdateSekolahDto } from './dto/update-sekolah.dto';
 
 export const MAX_LOGO_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -44,13 +43,13 @@ type SekolahWithUpdater = Sekolah & {
 export class SekolahService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
+    private readonly storage: StorageService,
     private readonly logAktivitas: LogAktivitasService,
   ) {}
 
-  private getLogoStorageDir(): string {
-    const baseStorage = this.config.get<string>('STORAGE_PATH', './storage');
-    return path.resolve(baseStorage, 'logo');
+  private resolveLogoKey(logoPath: string): string {
+    const safeFileName = path.posix.basename(logoPath.replace(/\\/g, '/'));
+    return this.storage.normalizeKey(`logo/${safeFileName}`);
   }
 
   private formatResponse(record: SekolahWithUpdater): SekolahResponse {
@@ -265,14 +264,12 @@ export class SekolahService {
     }
 
     const finalExt = detected === 'png' ? '.png' : '.jpg';
+    const contentType = detected === 'png' ? 'image/png' : 'image/jpeg';
     const uuidFileName = `${randomUUID()}${finalExt}`;
-    const logoDir = this.getLogoStorageDir();
-    await fs.mkdir(logoDir, { recursive: true });
-
-    const targetPath = path.join(logoDir, uuidFileName);
-    await fs.writeFile(targetPath, file.buffer);
-
     const relativeLogoPath = `logo/${uuidFileName}`;
+
+    await this.storage.put(relativeLogoPath, file.buffer, { contentType });
+
     const sebelumnya = await this.ensureRow();
 
     try {
@@ -309,14 +306,12 @@ export class SekolahService {
 
       // Hapus berkas logo lama jika ada
       if (sebelumnya.logoPath && sebelumnya.logoPath !== relativeLogoPath) {
-        const oldName = path.basename(sebelumnya.logoPath);
-        const oldPath = path.join(logoDir, oldName);
-        await fs.unlink(oldPath).catch(() => undefined);
+        await this.storage.remove(this.resolveLogoKey(sebelumnya.logoPath));
       }
 
       return this.formatResponse(updated);
     } catch (err) {
-      await fs.unlink(targetPath).catch(() => undefined);
+      await this.storage.remove(relativeLogoPath);
       throw err;
     }
   }
@@ -327,20 +322,10 @@ export class SekolahService {
       throw new NotFoundException('Logo sekolah belum diunggah.');
     }
 
-    const logoDir = this.getLogoStorageDir();
-    const safeFileName = path.basename(sekolah.logoPath);
-    const fullPath = path.resolve(logoDir, safeFileName);
-    if (!fullPath.startsWith(logoDir)) {
-      throw new NotFoundException('Berkas logo tidak ditemukan.');
-    }
-
-    try {
-      const buffer = await fs.readFile(fullPath);
-      const ext = path.extname(safeFileName).toLowerCase();
-      const contentType = ext === '.png' ? 'image/png' : 'image/jpeg';
-      return { buffer, contentType };
-    } catch {
-      throw new NotFoundException('Berkas logo tidak ditemukan di penyimpanan server.');
-    }
+    const key = this.resolveLogoKey(sekolah.logoPath);
+    const buffer = await this.storage.get(key);
+    const ext = path.extname(key).toLowerCase();
+    const contentType = ext === '.png' ? 'image/png' : 'image/jpeg';
+    return { buffer, contentType };
   }
 }

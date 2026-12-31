@@ -1,9 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
 import ExcelJS from 'exceljs';
-import * as fs from 'fs/promises';
-import * as path from 'path';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import {
   formatTanggalDateOnlyIndonesia,
@@ -12,6 +9,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { LogAktivitasService } from '../log-aktivitas/log-aktivitas.service';
 import { formatDateOnlyIso } from '../siswa/siswa.constants';
+import { StorageService } from '../storage/storage.service';
 import { FormatEkspor } from './dto/ekspor.dto';
 
 export interface HasilEkspor {
@@ -43,13 +41,9 @@ const SISWA_TEXT_KEYS = new Set([
 export class EksporService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
+    private readonly storage: StorageService,
     private readonly logAktivitas: LogAktivitasService,
   ) {}
-
-  private getEksporDir(): string {
-    return path.resolve(this.config.get<string>('STORAGE_PATH', './storage'), 'ekspor');
-  }
 
   private formatDateStampJakarta(date: Date): string {
     return new Intl.DateTimeFormat('en-CA', {
@@ -158,9 +152,7 @@ export class EksporService {
     const totalSiswa = siswaList.length;
     const totalArsip = siswaList.filter((s) => s.diarsipkan).length;
     const fileId = randomUUID();
-    const eksporDir = this.getEksporDir();
-    await fs.mkdir(eksporDir, { recursive: true });
-    const storedPath = path.join(eksporDir, `cadangan-${fileId}.${format}`);
+    const storedKey = `ekspor/cadangan-${fileId}.${format}`;
     const stamp = this.formatDateStampJakarta(waktuEkspor);
 
     let buffer: Buffer;
@@ -314,8 +306,8 @@ export class EksporService {
 
       const csvContent = '\uFEFF' + lines.join('\r\n');
       buffer = Buffer.from(csvContent, 'utf8');
-      await fs.writeFile(storedPath, buffer);
       contentType = 'text/csv; charset=utf-8';
+      await this.storage.put(storedKey, buffer, { contentType });
       filename = `cadangan-buku-induk-${stamp}.csv`;
     } else {
       const workbook = new ExcelJS.Workbook();
@@ -600,10 +592,11 @@ export class EksporService {
       sheetRingkasan.addRow({ label: 'Total Kelas / Rombel', value: kelasList.length });
       sheetRingkasan.addRow({ label: 'Total Tahun Pelajaran', value: tahunList.length });
 
-      await workbook.xlsx.writeFile(storedPath);
-      buffer = await fs.readFile(storedPath);
+      const rawWorkbook = await workbook.xlsx.writeBuffer();
+      buffer = Buffer.from(rawWorkbook);
       contentType =
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      await this.storage.put(storedKey, buffer, { contentType });
       filename = `cadangan-buku-induk-${stamp}.xlsx`;
     }
 

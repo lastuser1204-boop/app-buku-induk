@@ -99,22 +99,35 @@ function detectCsvDelimiter(content: string): string {
 export class ImporParserService {
   async parseFile(filePath: string, originalExt?: string): Promise<ParsedSheetMatrix> {
     const ext = (originalExt ?? path.extname(filePath)).toLowerCase();
+    let rawBuffer: Buffer;
+    try {
+      rawBuffer = await fs.readFile(filePath);
+    } catch {
+      throw new BadRequestException('Berkas impor tidak dapat dibaca.');
+    }
+    return this.parseBuffer(rawBuffer, ext);
+  }
+
+  async parseBuffer(rawBuffer: Buffer, originalExt: string): Promise<ParsedSheetMatrix> {
+    const ext = originalExt.toLowerCase();
 
     if (ext === '.xlsx') {
-      return this.parseXlsx(filePath);
+      return this.parseXlsxBuffer(rawBuffer);
     }
     if (ext === '.csv') {
-      return this.parseCsv(filePath);
+      return this.parseCsvBuffer(rawBuffer);
     }
     throw new BadRequestException(
       'Format berkas impor tidak didukung. Gunakan file .xlsx atau .csv.',
     );
   }
 
-  private async parseXlsx(filePath: string): Promise<ParsedSheetMatrix> {
+  private async parseXlsxBuffer(rawBuffer: Buffer): Promise<ParsedSheetMatrix> {
     const workbook = new ExcelJS.Workbook();
     try {
-      await workbook.xlsx.readFile(filePath);
+      await workbook.xlsx.load(
+        rawBuffer as unknown as Parameters<typeof workbook.xlsx.load>[0],
+      );
     } catch {
       throw new BadRequestException(
         'Berkas Excel (.xlsx) tidak dapat dibaca atau rusak.',
@@ -157,14 +170,7 @@ export class ImporParserService {
     };
   }
 
-  private async parseCsv(filePath: string): Promise<ParsedSheetMatrix> {
-    let rawBuffer: Buffer;
-    try {
-      rawBuffer = await fs.readFile(filePath);
-    } catch {
-      throw new BadRequestException('Berkas CSV tidak dapat dibaca.');
-    }
-
+  private async parseCsvBuffer(rawBuffer: Buffer): Promise<ParsedSheetMatrix> {
     let content = rawBuffer.toString('utf8');
     // Hapus UTF-8 BOM jika ada
     if (content.charCodeAt(0) === 0xfeff) {
@@ -233,8 +239,22 @@ export class ImporParserService {
     },
     baris: LogBarisForExport[],
   ): Promise<void> {
+    const buffer = await this.generateLogXlsxBuffer(meta, baris);
     await fs.mkdir(path.dirname(targetPath), { recursive: true });
+    await fs.writeFile(targetPath, buffer);
+  }
 
+  async generateLogXlsxBuffer(
+    meta: {
+      namaFile: string;
+      mode: string;
+      waktuIso: string;
+      jumlahBerhasil: number;
+      jumlahDilewati: number;
+      jumlahGagal: number;
+    },
+    baris: LogBarisForExport[],
+  ): Promise<Buffer> {
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'Aplikasi Buku Induk Siswa Digital';
 
@@ -273,7 +293,8 @@ export class ImporParserService {
       added.getCell('nis').numFmt = '@';
     }
 
-    await workbook.xlsx.writeFile(targetPath);
+    const raw = await workbook.xlsx.writeBuffer();
+    return Buffer.from(raw);
   }
 
   buildLogCsv(baris: LogBarisForExport[]): string {

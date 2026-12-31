@@ -18,6 +18,7 @@ import { PenggunaModule } from './modules/pengguna/pengguna.module';
 import { SekolahModule } from './modules/sekolah/sekolah.module';
 import { SetupModule } from './modules/setup/setup.module';
 import { SiswaModule } from './modules/siswa/siswa.module';
+import { StorageModule } from './modules/storage/storage.module';
 import { TahunPelajaranModule } from './modules/tahun-pelajaran/tahun-pelajaran.module';
 import { PrismaModule } from './prisma/prisma.module';
 
@@ -34,6 +35,7 @@ import { PrismaModule } from './prisma/prisma.module';
       },
     ]),
     PrismaModule,
+    StorageModule,
     LogAktivitasModule,
     SetupModule,
     AuthModule,

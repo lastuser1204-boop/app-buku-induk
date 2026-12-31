@@ -204,19 +204,21 @@ async function run() {
     const npxBin = process.platform === 'win32' ? 'npx.cmd' : 'npx';
     execFileSync(npxBin, ['prisma', 'migrate', 'deploy'], {
       cwd: backendRoot,
-      env: { ...process.env, DATABASE_URL: testDbUrl },
+      env: { ...process.env, DATABASE_URL: testDbUrl, DIRECT_URL: testDbUrl },
       stdio: 'pipe',
       shell: process.platform === 'win32',
     });
     execFileSync(npxBin, ['tsx', 'prisma/seed.ts'], {
       cwd: backendRoot,
-      env: { ...process.env, DATABASE_URL: testDbUrl },
+      env: { ...process.env, DATABASE_URL: testDbUrl, DIRECT_URL: testDbUrl },
       stdio: 'pipe',
       shell: process.platform === 'win32',
     });
 
     // Arahkan proses saat ini ke skema uji SEBELUM inisialisasi NestJS
     process.env.DATABASE_URL = testDbUrl;
+    process.env.DIRECT_URL = testDbUrl;
+    process.env.STORAGE_DRIVER = 'local';
     process.env.STORAGE_PATH = storageRoot;
     process.env.NODE_ENV = 'test';
 

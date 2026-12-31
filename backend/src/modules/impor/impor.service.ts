@@ -5,14 +5,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
-import * as fs from 'fs/promises';
 import * as path from 'path';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LogAktivitasService } from '../log-aktivitas/log-aktivitas.service';
+import { StorageService } from '../storage/storage.service';
 import {
   STATUS_SISWA_KELUAR_SET,
   formatDateOnlyIso,
@@ -83,24 +82,20 @@ interface ExistingSiswaLite {
 export class ImporService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
+    private readonly storage: StorageService,
     private readonly parser: ImporParserService,
     private readonly logAktivitas: LogAktivitasService,
   ) {}
 
-  private getImporStorageDir(): string {
-    const baseStorage = this.config.get<string>('STORAGE_PATH', './storage');
-    return path.resolve(baseStorage, 'impor');
+  private resolveImporKey(relativePath: string): string {
+    const safeName = path.posix.basename(relativePath.replace(/\\/g, '/'));
+    return this.storage.normalizeKey(`impor/${safeName}`);
   }
 
-  private resolveStoredPath(relativePath: string): string {
-    const imporDir = this.getImporStorageDir();
-    const safeName = path.basename(relativePath);
-    const fullPath = path.resolve(imporDir, safeName);
-    if (!fullPath.startsWith(imporDir)) {
-      throw new NotFoundException('Berkas impor tidak valid.');
-    }
-    return fullPath;
+  private async readParsedMatrix(pathFile: string, namaFile: string) {
+    const key = this.resolveImporKey(pathFile);
+    const buffer = await this.storage.get(key);
+    return this.parser.parseBuffer(buffer, path.extname(namaFile));
   }
 
   private assertBuatKelasPermission(user: AuthUser, flag?: boolean): void {
@@ -263,8 +258,7 @@ export class ImporService {
       throw new NotFoundException('Sesi impor tidak ditemukan.');
     }
 
-    const fullPath = this.resolveStoredPath(sesi.pathFile);
-    const matrix = await this.parser.parseFile(fullPath, path.extname(sesi.namaFile));
+    const matrix = await this.readParsedMatrix(sesi.pathFile, sesi.namaFile);
     const safeBarisHeader = Math.min(Math.max(1, sesi.barisHeader), Math.max(1, matrix.rows.length));
     const headers = matrix.rows.length > 0 ? this.parser.extractHeaders(matrix.rows, safeBarisHeader) : [];
     const pemetaan =
@@ -329,49 +323,49 @@ export class ImporService {
     const buatKelasOtomatis = user.peran === 'Admin' ? Boolean(dto.buat_kelas_otomatis) : false;
     const izinkanTimpaKosong = mode === 'update' ? Boolean(dto.izinkan_timpa_kosong) : false;
 
-    const imporDir = this.getImporStorageDir();
-    await fs.mkdir(imporDir, { recursive: true });
-    const storedFileName = `${randomUUID()}${ext}`;
-    const fullPath = path.join(imporDir, storedFileName);
-    await fs.writeFile(fullPath, file.buffer);
-
-    let matrix;
-    try {
-      matrix = await this.parser.parseFile(fullPath, ext);
-    } catch (err) {
-      await fs.unlink(fullPath).catch(() => undefined);
-      throw err;
-    }
-
+    const matrix = await this.parser.parseBuffer(file.buffer, ext);
     if (matrix.rows.length === 0) {
-      await fs.unlink(fullPath).catch(() => undefined);
       throw new BadRequestException('Berkas impor tidak berisi data.');
     }
+
+    const storedFileName = `${randomUUID()}${ext}`;
+    const storedKey = `impor/${storedFileName}`;
+    const contentType =
+      ext === '.xlsx'
+        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        : 'text/csv; charset=utf-8';
+    await this.storage.put(storedKey, file.buffer, { contentType });
 
     const safeBarisHeader = Math.min(barisHeader, matrix.rows.length);
     const headers = this.parser.extractHeaders(matrix.rows, safeBarisHeader);
     const pemetaanOtomatis = autoMapHeaders(headers);
     const originalSafeName = path.basename(file.originalname || `impor${ext}`).slice(0, 255);
 
-    const sesi = await this.prisma.imporSesi.create({
-      data: {
-        penggunaId: user.id,
-        namaFile: originalSafeName,
-        pathFile: `impor/${storedFileName}`,
-        mode,
-        barisHeader: safeBarisHeader,
-        pemetaanJson: pemetaanOtomatis,
-        buatKelasOtomatis,
-        izinkanTimpaKosong,
-        tahunTujuanId: tahunTujuan.id,
-        status: 'unggah',
-        pratinjauDilihat: false,
-      },
-      include: {
-        tahunTujuan: { select: { id: true, nama: true, status: true } },
-        pengguna: { select: { id: true, nama: true, username: true } },
-      },
-    });
+    let sesi;
+    try {
+      sesi = await this.prisma.imporSesi.create({
+        data: {
+          penggunaId: user.id,
+          namaFile: originalSafeName,
+          pathFile: storedKey,
+          mode,
+          barisHeader: safeBarisHeader,
+          pemetaanJson: pemetaanOtomatis,
+          buatKelasOtomatis,
+          izinkanTimpaKosong,
+          tahunTujuanId: tahunTujuan.id,
+          status: 'unggah',
+          pratinjauDilihat: false,
+        },
+        include: {
+          tahunTujuan: { select: { id: true, nama: true, status: true } },
+          pengguna: { select: { id: true, nama: true, username: true } },
+        },
+      });
+    } catch (err) {
+      await this.storage.remove(storedKey);
+      throw err;
+    }
 
     return {
       sesi: this.formatSesiSummary(sesi),
@@ -419,8 +413,7 @@ export class ImporService {
       await this.ensureTahunTujuanValid(dto.tahun_tujuan_id);
     }
 
-    const fullPath = this.resolveStoredPath(sesi.pathFile);
-    const matrix = await this.parser.parseFile(fullPath, path.extname(sesi.namaFile));
+    const matrix = await this.readParsedMatrix(sesi.pathFile, sesi.namaFile);
     const headers = this.parser.extractHeaders(matrix.rows, dto.baris_header);
 
     const shouldAutoMap = dto.auto_petakan || !dto.pemetaan;
@@ -488,8 +481,7 @@ export class ImporService {
       ditolak: number;
     };
   }> {
-    const fullPath = this.resolveStoredPath(sesi.pathFile);
-    const matrix = await this.parser.parseFile(fullPath, path.extname(sesi.namaFile));
+    const matrix = await this.readParsedMatrix(sesi.pathFile, sesi.namaFile);
     const headers = this.parser.extractHeaders(matrix.rows, sesi.barisHeader);
     const pemetaanRaw =
       (sesi.pemetaanJson as Record<string, string | null> | null) ??
@@ -1425,9 +1417,7 @@ export class ImporService {
     );
 
     // Tulis berkas log Excel di luar transaksi DB
-    const logFullPath = this.resolveStoredPath(hasilTx.logImpor.pathLog!);
-    await this.parser.generateLogXlsx(
-      logFullPath,
+    const logBuffer = await this.parser.generateLogXlsxBuffer(
       {
         namaFile: hasilTx.logImpor.namaFile,
         mode: hasilTx.logImpor.mode,
@@ -1438,6 +1428,9 @@ export class ImporService {
       },
       hasilTx.logBarisData,
     );
+    await this.storage.put(this.resolveImporKey(hasilTx.logImpor.pathLog!), logBuffer, {
+      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
 
     const durasiMs = Date.now() - startedAt;
 
@@ -1539,14 +1532,18 @@ export class ImporService {
       };
     }
 
+    const xlsxContentType =
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
     let buffer: Buffer;
     if (sesi.logImpor.pathLog) {
-      const fullPath = this.resolveStoredPath(sesi.logImpor.pathLog);
+      const key = this.resolveImporKey(sesi.logImpor.pathLog);
       try {
-        buffer = await fs.readFile(fullPath);
-      } catch {
-        await this.parser.generateLogXlsx(
-          fullPath,
+        buffer = await this.storage.get(key);
+      } catch (err) {
+        if (!(err instanceof NotFoundException)) {
+          throw err;
+        }
+        buffer = await this.parser.generateLogXlsxBuffer(
           {
             namaFile: sesi.logImpor.namaFile,
             mode: sesi.logImpor.mode,
@@ -1557,12 +1554,10 @@ export class ImporService {
           },
           sesi.logImpor.baris,
         );
-        buffer = await fs.readFile(fullPath);
+        await this.storage.put(key, buffer, { contentType: xlsxContentType }).catch(() => undefined);
       }
     } else {
-      const tmpPath = path.join(this.getImporStorageDir(), `log-${randomUUID()}.xlsx`);
-      await this.parser.generateLogXlsx(
-        tmpPath,
+      buffer = await this.parser.generateLogXlsxBuffer(
         {
           namaFile: sesi.logImpor.namaFile,
           mode: sesi.logImpor.mode,
@@ -1573,14 +1568,11 @@ export class ImporService {
         },
         sesi.logImpor.baris,
       );
-      buffer = await fs.readFile(tmpPath);
-      await fs.unlink(tmpPath).catch(() => undefined);
     }
 
     return {
       buffer,
-      contentType:
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      contentType: xlsxContentType,
       filename: `log-impor-${baseSafe}.xlsx`,
     };
   }
