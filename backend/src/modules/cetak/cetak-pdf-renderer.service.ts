@@ -6,7 +6,14 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { existsSync } from 'fs';
-import puppeteer, { Browser } from 'puppeteer';
+import puppeteer, { Browser, LaunchOptions } from 'puppeteer-core';
+
+interface ResolvedLaunchConfig {
+  executablePath: string;
+  args: string[];
+  headless: LaunchOptions['headless'];
+  source: 'env' | 'sparticuz' | 'system';
+}
 
 @Injectable()
 export class CetakPdfRendererService implements OnModuleDestroy {
@@ -16,26 +23,24 @@ export class CetakPdfRendererService implements OnModuleDestroy {
 
   constructor(private readonly config: ConfigService) {}
 
-  private async resolveExecutablePath(): Promise<string | undefined> {
-    const configured = this.config.get<string>('PUPPETEER_EXECUTABLE_PATH');
-    if (configured) {
-      if (existsSync(configured)) {
-        return configured;
-      }
-      this.logger.warn(
-        `PUPPETEER_EXECUTABLE_PATH ("${configured}") tidak ditemukan; mencoba Chromium bawaan atau sistem.`,
-      );
-    }
+  private isServerlessEnv(): boolean {
+    return (
+      process.env.VERCEL === '1' ||
+      Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME) ||
+      Boolean(process.env.LAMBDA_TASK_ROOT)
+    );
+  }
 
-    try {
-      const bundledPath = await puppeteer.executablePath();
-      if (bundledPath && existsSync(bundledPath)) {
-        return bundledPath;
-      }
-    } catch {
-      // Abaikan dan lanjut ke daftar fallback sistem.
-    }
+  private getDefaultLocalArgs(): string[] {
+    return [
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--disable-dev-shm-usage',
+      '--disable-gpu',
+    ];
+  }
 
+  private findSystemExecutablePath(): string | undefined {
     const candidates =
       process.platform === 'win32'
         ? [
@@ -44,12 +49,18 @@ export class CetakPdfRendererService implements OnModuleDestroy {
             'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
             'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
           ]
-        : [
-            '/usr/bin/chromium',
-            '/usr/bin/chromium-browser',
-            '/usr/bin/google-chrome',
-            '/usr/bin/google-chrome-stable',
-          ];
+        : process.platform === 'darwin'
+          ? [
+              '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+              '/Applications/Chromium.app/Contents/MacOS/Chromium',
+              '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+            ]
+          : [
+              '/usr/bin/chromium',
+              '/usr/bin/chromium-browser',
+              '/usr/bin/google-chrome',
+              '/usr/bin/google-chrome-stable',
+            ];
 
     for (const candidate of candidates) {
       if (existsSync(candidate)) {
@@ -60,7 +71,82 @@ export class CetakPdfRendererService implements OnModuleDestroy {
     return undefined;
   }
 
-  private async getBrowser(): Promise<Browser> {
+  private async resolveSparticuzConfig(): Promise<ResolvedLaunchConfig> {
+    const chromiumModule = await import('@sparticuz/chromium');
+    const chromium = chromiumModule.default;
+    chromium.setGraphicsMode = false;
+
+    const executablePath = await chromium.executablePath();
+    return {
+      executablePath,
+      args: chromium.args,
+      headless: 'shell',
+      source: 'sparticuz',
+    };
+  }
+
+  private async resolveLaunchConfig(): Promise<ResolvedLaunchConfig> {
+    const configured = this.config.get<string>('PUPPETEER_EXECUTABLE_PATH');
+    if (configured) {
+      if (existsSync(configured)) {
+        return {
+          executablePath: configured,
+          args: this.getDefaultLocalArgs(),
+          headless: true,
+          source: 'env',
+        };
+      }
+      this.logger.warn(
+        `PUPPETEER_EXECUTABLE_PATH ("${configured}") tidak ditemukan; mencoba fallback Chromium.`,
+      );
+    }
+
+    // Pada lingkungan serverless (Vercel/Lambda), gunakan binary Linux @sparticuz/chromium.
+    if (this.isServerlessEnv()) {
+      return this.resolveSparticuzConfig();
+    }
+
+    // Pada lingkungan lokal/server tradisional, utamakan browser sistem yang terpasang.
+    const systemPath = this.findSystemExecutablePath();
+    if (systemPath) {
+      return {
+        executablePath: systemPath,
+        args: this.getDefaultLocalArgs(),
+        headless: true,
+        source: 'system',
+      };
+    }
+
+    // Fallback terakhir untuk container Linux minimal tanpa Chrome sistem.
+    if (process.platform === 'linux') {
+      try {
+        return await this.resolveSparticuzConfig();
+      } catch (err) {
+        this.logger.warn(
+          `Fallback @sparticuz/chromium gagal: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+
+    throw new InternalServerErrorException(
+      'Browser Chromium untuk cetak PDF tidak ditemukan di server. Pasang Google Chrome/Chromium atau atur environment PUPPETEER_EXECUTABLE_PATH.',
+    );
+  }
+
+  private async launchBrowser(): Promise<Browser> {
+    const launchConfig = await this.resolveLaunchConfig();
+    this.logger.debug(
+      `Menjalankan Chromium (${launchConfig.source}) dari "${launchConfig.executablePath}"`,
+    );
+
+    return puppeteer.launch({
+      executablePath: launchConfig.executablePath,
+      headless: launchConfig.headless,
+      args: launchConfig.args,
+    });
+  }
+
+  private async getReusableBrowser(): Promise<Browser> {
     if (this.browser && this.browser.connected) {
       return this.browser;
     }
@@ -69,24 +155,7 @@ export class CetakPdfRendererService implements OnModuleDestroy {
       return this.browserLaunchPromise;
     }
 
-    const executablePath = await this.resolveExecutablePath();
-    if (!executablePath) {
-      throw new InternalServerErrorException(
-        'Browser Chromium untuk cetak PDF tidak ditemukan di server. Jalankan instalasi Chromium Puppeteer atau atur environment PUPPETEER_EXECUTABLE_PATH.',
-      );
-    }
-
-    this.browserLaunchPromise = puppeteer
-      .launch({
-        executablePath,
-        headless: true,
-        args: [
-          '--no-sandbox',
-          '--disable-setuid-sandbox',
-          '--disable-dev-shm-usage',
-          '--disable-gpu',
-        ],
-      })
+    this.browserLaunchPromise = this.launchBrowser()
       .then((instance) => {
         this.browser = instance;
         instance.on('disconnected', () => {
@@ -104,7 +173,10 @@ export class CetakPdfRendererService implements OnModuleDestroy {
   }
 
   async renderPdf(params: { html: string; footerTemplate: string }): Promise<Buffer> {
-    const browser = await this.getBrowser();
+    const isServerless = this.isServerlessEnv();
+    const browser = isServerless
+      ? await this.launchBrowser()
+      : await this.getReusableBrowser();
     const page = await browser.newPage();
 
     try {
@@ -131,6 +203,9 @@ export class CetakPdfRendererService implements OnModuleDestroy {
       return Buffer.from(pdfBytes);
     } finally {
       await page.close().catch(() => undefined);
+      if (isServerless) {
+        await browser.close().catch(() => undefined);
+      }
     }
   }
 

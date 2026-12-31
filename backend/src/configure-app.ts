@@ -4,6 +4,17 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 
 export function configureApp(app: INestApplication, config: ConfigService): void {
+  const isServerlessOrProd =
+    process.env.VERCEL === '1' ||
+    config.get<string>('NODE_ENV') === 'production';
+
+  if (isServerlessOrProd) {
+    const instance = app.getHttpAdapter()?.getInstance?.();
+    if (instance && typeof instance.set === 'function') {
+      instance.set('trust proxy', 1);
+    }
+  }
+
   app.setGlobalPrefix('api/v1');
 
   app.use(

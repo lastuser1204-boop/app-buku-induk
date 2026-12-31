@@ -4,7 +4,7 @@
   "private": true,
   "description": "Backend API Aplikasi Buku Induk Siswa Digital (NestJS + Prisma + PostgreSQL)",
   "scripts": {
-    "build": "nest build",
+    "build": "prisma generate && nest build",
     "format": "prettier --write \"src/**/*.ts\" \"scripts/**/*.ts\" \"prisma/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest start --watch",
@@ -31,6 +31,7 @@
     "@nestjs/platform-express": "^10.4.15",
     "@nestjs/throttler": "^6.3.0",
     "@prisma/client": "^6.1.0",
+    "@sparticuz/chromium": "^158.0.1",
     "@supabase/supabase-js": "2.121.0",
     "bcrypt": "^5.1.1",
     "class-transformer": "^0.5.1",
@@ -42,7 +43,7 @@
     "helmet": "^8.0.0",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
-    "puppeteer": "^26.3.0",
+    "puppeteer-core": "^26.3.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"
   },
