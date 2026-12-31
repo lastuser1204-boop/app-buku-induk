@@ -14,19 +14,19 @@ export const FormField = forwardRef<HTMLInputElement, FormFieldProps>(
 
     return (
       <div className="space-y-1.5">
-        <label htmlFor={inputId} className="block text-sm font-medium text-slate-800">
+        <label htmlFor={inputId} className="block text-sm font-medium text-navy">
           {label}
-          {props.required && <span className="ml-1 text-red-700">*</span>}
+          {props.required && <span className="ml-1 text-red-600">*</span>}
         </label>
         <input
           ref={ref}
           id={inputId}
           aria-invalid={Boolean(error)}
           aria-describedby={[errorId, helperId].filter(Boolean).join(' ') || undefined}
-          className={`block w-full rounded-md border px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+          className={`block w-full rounded-sm border bg-white px-3 py-2 text-sm text-navy placeholder:text-slate-400 transition-colors focus:outline-none focus:ring-2 ${
             error
               ? 'border-red-500 focus:border-red-600 focus:ring-red-200'
-              : 'border-slate-300 focus:border-slate-700 focus:ring-slate-200'
+              : 'border-slate-300 focus:border-brand focus:ring-brand/20'
           } ${className}`}
           {...props}
         />

@@ -3,10 +3,10 @@ import type { ReactNode } from 'react';
 type AlertVariant = 'error' | 'success' | 'warning' | 'info';
 
 const VARIANT_CLASSES: Record<AlertVariant, string> = {
-  error: 'border-red-300 bg-red-50 text-red-900',
-  success: 'border-emerald-300 bg-emerald-50 text-emerald-900',
-  warning: 'border-amber-300 bg-amber-50 text-amber-900',
-  info: 'border-slate-300 bg-slate-100 text-slate-900',
+  error: 'border-l-4 border-red-600 bg-red-50 text-red-900',
+  success: 'border-l-4 border-kpi-green-dark bg-kpi-green/15 text-[#2d4a10]',
+  warning: 'border-l-4 border-kpi-orange bg-kpi-orange/15 text-[#7a4b00]',
+  info: 'border-l-4 border-brand bg-brand-soft text-brand-darker',
 };
 
 export function Alert({
@@ -21,7 +21,7 @@ export function Alert({
   return (
     <div
       role={variant === 'error' ? 'alert' : 'status'}
-      className={`rounded-md border px-4 py-3 text-sm leading-relaxed ${VARIANT_CLASSES[variant]} ${className}`}
+      className={`rounded-sm border border-slate-200/70 px-4 py-3 text-sm leading-relaxed shadow-sm ${VARIANT_CLASSES[variant]} ${className}`}
     >
       {children}
     </div>
