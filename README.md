@@ -270,3 +270,7 @@ npm run uji:tahap5
 ```
 
 Setelah selesai, skema `uji_tahap5` otomatis dihapus kembali.
+
+## 13. Deploy Produksi (Supabase + Vercel)
+
+Panduan lengkap konfigurasi Environment Variables, temuan teknis (`@sparticuz/chromium`, Node.js `>=22.17.0`, batas payload Vercel 4.5 MB, sinkronisasi `_prisma_migrations`), langkah deploy, dan checklist smoke test tersedia di [docs/DEPLOY_SUPABASE_VERCEL.md](./docs/DEPLOY_SUPABASE_VERCEL.md).
