@@ -33,9 +33,16 @@ async function bootstrap() {
       forbidNonWhitelisted: true,
       transform: true,
       exceptionFactory: (errors) => {
-        const messages = errors.flatMap((err) =>
-          err.constraints ? Object.values(err.constraints) : ['Data input tidak valid.'],
-        );
+        const collectMessages = (
+          items: typeof errors,
+        ): string[] =>
+          items.flatMap((err) => {
+            const own = err.constraints ? Object.values(err.constraints) : [];
+            const nested = err.children?.length ? collectMessages(err.children) : [];
+            return [...own, ...nested];
+          });
+
+        const messages = collectMessages(errors);
         return new BadRequestException({
           message: messages.length > 0 ? messages : ['Data input tidak valid.'],
           kode: 'VALIDASI_GAGAL',

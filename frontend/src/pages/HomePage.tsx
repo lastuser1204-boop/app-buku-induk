@@ -28,8 +28,8 @@ export function HomePage() {
       <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
         <h1 className="text-xl font-bold text-slate-900">Selamat datang, {user?.nama}</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Modul Data Master (Tahap 2) sudah aktif. Halaman ini adalah ringkasan sementara sebelum
-          Dashboard angka operasional dibangun pada Tahap 4.
+          Modul Data Master (Tahap 2) dan Data Siswa (Tahap 3) sudah aktif. Halaman ini adalah
+          ringkasan sementara sebelum Dashboard angka operasional dibangun pada Tahap 4.
         </p>
 
         <dl className="mt-5 grid grid-cols-1 gap-4 border-t border-slate-200 pt-4 sm:grid-cols-3">
@@ -67,11 +67,39 @@ export function HomePage() {
         </dl>
       </section>
 
+      <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 className="text-base font-semibold text-slate-900">Pengelolaan Data Siswa</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Kelola data induk peserta didik harian, unggah pasfoto, catat mutasi/status, dan lihat
+          riwayat kronologis.
+        </p>
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Link
+            to="/siswa"
+            className="rounded-md border border-slate-200 p-4 transition-colors hover:border-slate-400 hover:bg-slate-50"
+          >
+            <p className="text-sm font-semibold text-slate-900">Daftar Siswa</p>
+            <p className="mt-1 text-xs text-slate-600">
+              Cari, filter per tahun/kelas/status/kelengkapan/arsip, serta buka detail &amp; riwayat.
+            </p>
+          </Link>
+          <Link
+            to="/siswa/tambah"
+            className="rounded-md border border-slate-200 p-4 transition-colors hover:border-slate-400 hover:bg-slate-50"
+          >
+            <p className="text-sm font-semibold text-slate-900">Tambah Siswa Baru</p>
+            <p className="mt-1 text-xs text-slate-600">
+              Catat identitas, alamat, orang tua/wali, data masuk, dan penempatan kelas.
+            </p>
+          </Link>
+        </div>
+      </section>
+
       {isAdmin ? (
         <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="text-base font-semibold text-slate-900">Pengaturan Data Master (Admin)</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Lengkapi empat data master berikut sebelum pengelolaan data siswa dimulai pada Tahap 3:
+            Kelola identitas sekolah, tahun pelajaran, kelas/rombel, dan akun Operator:
           </p>
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Link
@@ -115,13 +143,9 @@ export function HomePage() {
         </section>
       ) : (
         <Alert variant="info">
-          Anda masuk sebagai <strong>Operator</strong>. Pengelolaan profil sekolah, tahun pelajaran,
-          kelas/rombel, dan pengguna hanya dapat dilakukan oleh Admin. Modul pengelolaan data siswa
-          akan tersedia pada Tahap 3. Anda tetap dapat memperbarui kata sandi melalui menu{' '}
-          <Link to="/ganti-password" className="font-semibold underline">
-            Ganti Kata Sandi
-          </Link>
-          .
+          Anda masuk sebagai <strong>Operator</strong>. Anda dapat mengelola data siswa aktif,
+          mengunggah foto, serta mencatat mutasi/status. Pengarsipan siswa dan pengelolaan data
+          master hanya dapat dilakukan oleh Admin.
         </Alert>
       )}
     </div>

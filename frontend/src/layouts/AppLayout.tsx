@@ -50,11 +50,24 @@ export function AppLayout() {
 
         <nav aria-label="Menu utama" className="flex gap-2 overflow-x-auto p-3 md:flex-col md:gap-1">
           <NavLink to="/" end className={navLinkClass}>
-            Beranda
+            Dashboard
+          </NavLink>
+
+          <p className="hidden px-3 pt-3 text-xs font-semibold uppercase tracking-wider text-slate-500 md:block">
+            Data Siswa
+          </p>
+          <NavLink to="/siswa" className={navLinkClass}>
+            Daftar Siswa
+          </NavLink>
+          <NavLink to="/impor" className={navLinkClass}>
+            Impor Dapodik
           </NavLink>
 
           {isAdmin && (
             <>
+              <NavLink to="/naik-kelas" className={navLinkClass}>
+                Naik Kelas
+              </NavLink>
               <p className="hidden px-3 pt-3 text-xs font-semibold uppercase tracking-wider text-slate-500 md:block">
                 Data Master
               </p>
@@ -83,8 +96,8 @@ export function AppLayout() {
 
         <div className="hidden border-t border-slate-200 p-4 md:block">
           <p className="text-xs leading-relaxed text-slate-600">
-            Tahap 2 — Data Master aktif. Modul Data Siswa, Impor Dapodik, dan Cetak PDF akan
-            dibangun pada tahap berikutnya.
+            Tahap 4 — Operasional aktif (Dashboard, Impor Dapodik, Naik Kelas). Cetak PDF, Ekspor
+            cadangan, dan Log Aktivitas akan dibangun pada Tahap 5.
           </p>
         </div>
       </aside>

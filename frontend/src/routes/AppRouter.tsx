@@ -1,14 +1,21 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from '../layouts/AppLayout';
 import { AksesDitolakPage } from '../pages/AksesDitolakPage';
+import { DashboardPage } from '../pages/DashboardPage';
 import { GantiPasswordPage } from '../pages/GantiPasswordPage';
-import { HomePage } from '../pages/HomePage';
+import { ImporDapodikPage } from '../pages/ImporDapodikPage';
 import { KelasPage } from '../pages/KelasPage';
 import { LoginPage } from '../pages/LoginPage';
+import { NaikKelasPage } from '../pages/NaikKelasPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { PenggunaPage } from '../pages/PenggunaPage';
 import { ProfilSekolahPage } from '../pages/ProfilSekolahPage';
 import { SetupAdminPage } from '../pages/SetupAdminPage';
+import { SiswaDetailPage } from '../pages/SiswaDetailPage';
+import { SiswaFormPage } from '../pages/SiswaFormPage';
+import { SiswaFotoPage } from '../pages/SiswaFotoPage';
+import { SiswaListPage } from '../pages/SiswaListPage';
+import { SiswaMutasiPage } from '../pages/SiswaMutasiPage';
 import { TahunPelajaranPage } from '../pages/TahunPelajaranPage';
 import { useAuth } from '../features/auth/auth.context';
 import {
@@ -57,9 +64,19 @@ export function AppRouter() {
 
           <Route element={<ProtectedRoute />}>
             <Route element={<AppLayout />}>
-              <Route path="/" element={<HomePage />} />
+              <Route path="/" element={<DashboardPage />} />
+
+              <Route path="/siswa" element={<SiswaListPage />} />
+              <Route path="/siswa/tambah" element={<SiswaFormPage mode="create" />} />
+              <Route path="/siswa/:id" element={<SiswaDetailPage />} />
+              <Route path="/siswa/:id/ubah" element={<SiswaFormPage mode="edit" />} />
+              <Route path="/siswa/:id/foto" element={<SiswaFotoPage />} />
+              <Route path="/siswa/:id/mutasi" element={<SiswaMutasiPage />} />
+
+              <Route path="/impor" element={<ImporDapodikPage />} />
 
               <Route element={<RoleRoute roles={['Admin']} />}>
+                <Route path="/naik-kelas" element={<NaikKelasPage />} />
                 <Route path="/profil-sekolah" element={<ProfilSekolahPage />} />
                 <Route path="/tahun-pelajaran" element={<TahunPelajaranPage />} />
                 <Route path="/kelas" element={<KelasPage />} />
